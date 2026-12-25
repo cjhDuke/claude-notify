@@ -1,0 +1,16 @@
+{
+  "name": "claude-notify-server",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Claude Notify Server",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "test": "node --test test/smoke.test.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2",
+    "ws": "^8.16.0",
+    "web-push": "^3.6.6"
+  }
+}

@@ -1,0 +1,15 @@
+[Unit]
+Description=Claude Notify Server
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/claude-notify/server
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+Environment=NODE_ENV=production
+EnvironmentFile=/opt/claude-notify/server/.env
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Claude Notify</title>
+  <link rel="manifest" href="/manifest.json">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div id="app">
+    <!-- Auth View -->
+    <div id="auth-view" style="display:flex; flex-direction:column; justify-content:center; align-items:center; flex:1; padding:20px;">
+      <div class="login-container">
+        <h1 class="login-title">Claude Notify</h1>
+        <p class="login-subtitle">Connect your mobile PWA to Claude Code</p>
+        <form id="login-form">
+          <label>Master Key (Admin)</label>
+          <input type="password" id="master-key-input" placeholder="Enter server MASTER_KEY">
+          
+          <div style="text-align:center; color:var(--text-muted); margin: 10px 0; font-size:0.85rem;">— OR —</div>
+
+          <label>6-Digit Pairing Code</label>
+          <input type="text" id="pair-code-input" placeholder="123456" maxlength="6">
+
+          <label>Device Name</label>
+          <input type="text" id="device-name-input" value="My iPhone" placeholder="Device Name">
+
+          <button type="submit" class="btn" style="width:100%; margin-top:10px;">Connect Device</button>
+          <div id="login-error" style="color:var(--danger); font-size:0.85rem; margin-top:10px; text-align:center;"></div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Main App View -->
+    <div id="app-view" style="display:none; flex-direction:column; flex:1; position:relative;">
+      <!-- Header -->
+      <header class="app-header">
+        <h1>Claude Notify</h1>
+        <div id="connection-status" class="badge-offline">Connecting...</div>
+      </header>
+
+      <!-- Tab 1: Inbox -->
+      <div id="inbox-view" class="view active">
+        <h2 style="font-size: 1.1rem; margin-bottom: 14px;">Approval Inbox</h2>
+        <div id="inbox-container">
+          <div style="text-align:center; color: var(--text-muted); margin-top: 40px;">Loading approvals...</div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Sessions -->
+      <div id="sessions-view" class="view">
+        <h2 style="font-size: 1.1rem; margin-bottom: 14px;">Claude Sessions</h2>
+        <div id="sessions-container">
+          <div style="text-align:center; color: var(--text-muted); margin-top: 40px;">Loading sessions...</div>
+        </div>
+      </div>
+
+      <!-- Session Detail Subview -->
+      <div id="session-detail-view" style="display:none; flex-direction:column; flex:1; position:absolute; top:0; left:0; right:0; bottom:0; background:var(--bg-primary); z-index:50; padding:16px; padding-bottom: 80px;">
+        <div style="display:flex; align-items:center; gap:12px; margin-bottom:12px; padding-bottom:12px; border-bottom:1px solid var(--border);">
+          <button class="btn btn-secondary" id="back-to-sessions" style="padding:6px 12px; font-size:0.8rem;">← Back</button>
+          <div>
+            <h3 id="session-detail-title" style="font-size:1rem; font-weight:600;">Session</h3>
+            <span id="session-detail-sub" style="font-size:0.75rem; color:var(--text-muted);">cwd</span>
+          </div>
+        </div>
+        <div id="session-chat-container" style="flex:1; display:flex; flex-direction:column; overflow-y:auto; gap:8px; padding-bottom:10px;"></div>
+        <div style="display:flex; gap:8px; margin-top:8px;">
+          <input type="text" id="chat-input" placeholder="Type prompt to send to Claude..." style="margin-bottom:0; flex:1;">
+          <button class="btn" id="send-chat-btn">Send</button>
+        </div>
+      </div>
+
+      <!-- Tab 3: Settings -->
+      <div id="settings-view" class="view">
+        <h2 style="font-size: 1.1rem; margin-bottom: 14px;">Settings & Devices</h2>
+        
+        <div class="card">
+          <div class="card-title" style="margin-bottom:6px;">Push Notifications</div>
+          <p id="push-status-text" class="card-subtitle">Checking status...</p>
+          <div class="btn-group">
+            <button class="btn" id="enable-push-btn">Enable iPhone Notifications</button>
+            <button class="btn btn-secondary" id="test-push-btn">Send Test Push</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:6px;">Pair New Device</div>
+          <p class="card-subtitle">Generate a 6-digit code valid for 5 minutes.</p>
+          <button class="btn btn-secondary" id="generate-pair-btn">Generate Pairing Code</button>
+          <div id="pair-code-display" style="margin-top:10px;"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="margin-bottom:10px;">Connected Devices</div>
+          <div id="devices-container"></div>
+        </div>
+
+        <button class="btn btn-danger" id="logout-btn" style="width:100%; margin-top:10px;">Log Out</button>
+      </div>
+
+      <!-- Bottom Nav -->
+      <nav class="bottom-nav">
+        <button class="nav-item active" id="nav-inbox" onclick="switchTab('inbox')">
+          <svg viewBox="0 0 24 24"><path d="M19 3H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 16H5V5h14v14zm-5.04-6.71l-2.75 3.54-1.96-2.36L6.5 17h11l-3.54-4.71z"/></svg>
+          Inbox
+        </button>
+        <button class="nav-item" id="nav-sessions" onclick="switchTab('sessions')">
+          <svg viewBox="0 0 24 24"><path d="M20 2H4c-1.1 0-1.99.9-1.99 2L2 22l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zM6 9h12v2H6V9zm8 5H6v-2h8v2zm4-6H6V6h12v2z"/></svg>
+          Sessions
+        </button>
+        <button class="nav-item" id="nav-settings" onclick="switchTab('settings')">
+          <svg viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58c.18-.14.23-.41.12-.61l-1.92-3.32c-.12-.22-.37-.29-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54c-.04-.24-.24-.41-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96c-.22-.08-.47 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58c-.18.14-.23.41-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+          Settings
+        </button>
+      </nav>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
