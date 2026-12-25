@@ -5,115 +5,128 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <title>Claude Notify</title>
   <link rel="manifest" href="/manifest.json">
-  <meta name="theme-color" content="#0b0f17">
+  <meta name="theme-color" content="#faf9f5">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="ClaudeNotify">
   <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
   <div id="app">
-    <!-- Auth / Pairing View -->
+    <!-- Auth / Login Screen -->
     <div id="auth-view" class="auth-screen">
       <div class="login-card">
-        <div class="brand-icon">✦</div>
-        <h1 class="login-title">Claude Notify</h1>
-        <p class="login-subtitle">请在电脑端托盘图标点击「生成手机配对码」，输入 6 位配对码完成绑定</p>
+        <div class="brand-lockup brand-lockup-center">
+          <svg class="spike-mark" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 1.5L13.7 8.4L19.4 4.6L15.6 10.3L22.5 12L15.6 13.7L19.4 19.4L13.7 15.6L12 22.5L10.3 15.6L4.6 19.4L8.4 13.7L1.5 12L8.4 10.3L4.6 4.6L10.3 8.4L12 1.5Z"/>
+          </svg>
+          <span class="wordmark">Claude Notify</span>
+        </div>
+        <h1 class="display-title login-title">远程协作与即时审批</h1>
+        <p class="login-subtitle">输入电脑端生成的 6 位配对码或服务器密钥登录，随时在手机上确认 Claude Code 的每一步操作。</p>
 
         <form id="login-form">
           <div class="field-group">
             <label for="pair-code-input">6 位配对码</label>
-            <input type="text" id="pair-code-input" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" placeholder="输入电脑端显示的 6 位数字" maxlength="6">
+            <input type="text" id="pair-code-input" inputmode="numeric" pattern="[0-9]*" autocomplete="one-time-code" placeholder="输入 6 位数字配对码" maxlength="6">
           </div>
 
           <div class="field-group">
-            <label for="device-name-input">手机名称</label>
+            <label for="device-name-input">本机设备名称</label>
             <input type="text" id="device-name-input" value="My iPhone" placeholder="例如：Duke 的 iPhone">
           </div>
 
           <details class="advanced-login">
             <summary>使用管理员密钥（Master Key）登录</summary>
-            <div class="field-group" style="margin-top:10px;">
+            <div class="field-group" style="margin-top:12px; margin-bottom:0;">
               <label for="master-key-input">服务器 Master Key</label>
               <input type="password" id="master-key-input" placeholder="输入服务器 MASTER_KEY">
             </div>
           </details>
 
-          <button type="submit" class="btn btn-primary btn-full" id="login-submit-btn">配对并连接</button>
+          <button type="submit" class="btn btn-primary btn-full" id="login-submit-btn">登录并连接</button>
           <div id="login-error" class="error-text"></div>
         </form>
       </div>
     </div>
 
-    <!-- Main App View -->
+    <!-- Main App Shell -->
     <div id="app-view" class="app-shell" style="display:none;">
-      <header class="app-header">
-        <div class="header-left">
-          <span class="header-logo">✦</span>
-          <h1>Claude Notify</h1>
+      <header class="top-nav">
+        <div class="brand-lockup">
+          <svg class="spike-mark spike-mark-sm" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M12 1.5L13.7 8.4L19.4 4.6L15.6 10.3L22.5 12L15.6 13.7L19.4 19.4L13.7 15.6L12 22.5L10.3 15.6L4.6 19.4L8.4 13.7L1.5 12L8.4 10.3L4.6 4.6L10.3 8.4L12 1.5Z"/>
+          </svg>
+          <span class="wordmark wordmark-sm">Claude Notify</span>
         </div>
-        <div id="connection-status" class="badge-offline">连接中...</div>
+        <div id="connection-status" class="status-pill status-offline">连接中</div>
       </header>
 
       <main class="main-content">
         <!-- Tab 1: Inbox -->
         <section id="inbox-view" class="view active">
           <div class="section-header">
-            <h2>审批与选择</h2>
-            <button class="btn-icon-text" id="refresh-inbox-btn" type="button">刷新</button>
+            <h2 class="display-section">审批与选择</h2>
+            <button class="btn btn-secondary btn-sm" id="refresh-inbox-btn" type="button">刷新</button>
           </div>
           <div id="inbox-container">
-            <div class="empty-state">正在加载待办...</div>
+            <div class="empty-state">正在加载待处理事项…</div>
           </div>
         </section>
 
         <!-- Tab 2: Sessions -->
         <section id="sessions-view" class="view">
           <div class="section-header">
-            <h2>实时对话</h2>
-            <button class="btn-icon-text" id="refresh-sessions-btn" type="button">刷新</button>
+            <h2 class="display-section">实时对话</h2>
+            <button class="btn btn-secondary btn-sm" id="refresh-sessions-btn" type="button">刷新</button>
           </div>
           <div id="sessions-container">
-            <div class="empty-state">正在加载会话...</div>
+            <div class="empty-state">正在加载会话记录…</div>
           </div>
         </section>
 
         <!-- Tab 3: Settings -->
         <section id="settings-view" class="view">
           <div class="section-header">
-            <h2>设置与设备</h2>
+            <h2 class="display-section">设置与设备</h2>
           </div>
 
-          <div class="card">
+          <div class="feature-card">
+            <div class="card-eyebrow">NOTIFICATIONS</div>
             <div class="card-title">iPhone 锁屏推送</div>
-            <p id="push-status-text" class="card-subtitle">正在检测推送状态...</p>
+            <p id="push-status-text" class="card-subtitle">正在检测通知状态…</p>
             <div class="btn-group">
               <button class="btn btn-primary" id="enable-push-btn" type="button" style="flex:1;">开启推送通知</button>
               <button class="btn btn-secondary" id="test-push-btn" type="button" style="flex:1;">发送测试推送</button>
             </div>
           </div>
 
-          <div class="card">
+          <div class="feature-card">
+            <div class="card-eyebrow">PAIRING</div>
             <div class="card-title">配对新设备</div>
-            <p class="card-subtitle">生成 6 位一次性配对码（5 分钟有效），供新电脑或新手机接入。</p>
+            <p class="card-subtitle">生成 6 位一次性配对码（5 分钟有效），用于在电脑或新手机上快速接入。</p>
             <button class="btn btn-secondary btn-full" id="generate-pair-btn" type="button">生成 6 位配对码</button>
             <div id="pair-code-display" class="pair-code-box"></div>
           </div>
 
-          <div class="card">
+          <div class="canvas-card">
+            <div class="card-eyebrow">DEVICES</div>
             <div class="card-title" style="margin-bottom:8px;">已配对设备</div>
             <div id="devices-container"></div>
           </div>
 
-          <button class="btn btn-danger btn-full" id="logout-btn" type="button" style="margin-top:8px;">退出登录 / 解除本机配对</button>
+          <button class="btn btn-danger-outline btn-full" id="logout-btn" type="button" style="margin-top:4px;">退出登录 / 解绑当前手机</button>
         </section>
       </main>
 
       <!-- Session Detail Fullscreen Overlay -->
       <div id="session-detail-view" class="detail-overlay" style="display:none;">
         <div class="detail-header">
-          <button class="btn btn-secondary btn-sm" id="back-to-sessions" type="button">‹ 返回</button>
+          <button class="btn btn-secondary btn-sm" id="back-to-sessions" type="button">← 返回</button>
           <div class="detail-title-wrap">
             <h3 id="session-detail-title">会话详情</h3>
             <span id="session-detail-sub"></span>
@@ -121,12 +134,12 @@
         </div>
         <div id="session-chat-container" class="chat-list"></div>
         <div class="chat-composer">
-          <input type="text" id="chat-input" placeholder="输入指令直接发给电脑上的 Claude..." enterkeyhint="send">
+          <input type="text" id="chat-input" placeholder="输入指令直接发给电脑上的 Claude…" enterkeyhint="send">
           <button class="btn btn-primary" id="send-chat-btn" type="button">发送</button>
         </div>
       </div>
 
-      <!-- Bottom Nav -->
+      <!-- Bottom Navigation -->
       <nav class="bottom-nav">
         <button class="nav-item active" id="nav-inbox" type="button" onclick="switchTab('inbox')">
           <span class="nav-icon-wrap">

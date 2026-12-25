@@ -44,7 +44,7 @@ function New-TrayIcon {
   $bmp = New-Object System.Drawing.Bitmap(32, 32)
   $g = [System.Drawing.Graphics]::FromImage($bmp)
   $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 99, 102, 241))
+  $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 204, 120, 92))
   $g.FillEllipse($bgBrush, 1, 1, 30, 30)
   $font = New-Object System.Drawing.Font('Segoe UI', 16, [System.Drawing.FontStyle]::Bold)
   $fgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)

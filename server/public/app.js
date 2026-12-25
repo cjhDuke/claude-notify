@@ -188,14 +188,14 @@ function connectWebSocket() {
   ws = new WebSocket(wsUrl);
 
   ws.onopen = () => {
-    connectionStatus.className = 'badge-online';
+    connectionStatus.className = 'status-pill status-online';
     connectionStatus.textContent = '已连接';
     loadDevices();
   };
 
   ws.onclose = () => {
-    connectionStatus.className = 'badge-offline';
-    connectionStatus.textContent = '重连中...';
+    connectionStatus.className = 'status-pill status-offline';
+    connectionStatus.textContent = '重连中';
     if (token) {
       setTimeout(connectWebSocket, 3000);
     }
@@ -315,11 +315,10 @@ function renderInbox() {
   const desktopDevices = devicesList.filter(d => d.role === 'desktop');
   if (desktopDevices.length === 0) {
     inboxContainer.innerHTML = `
-      <div class="card" style="text-align:center; padding:26px 18px;">
-        <div style="font-size:2rem; margin-bottom:10px;">💻</div>
-        <div class="card-title" style="margin-bottom:8px;">尚未配对电脑设备</div>
-        <p class="card-subtitle" style="margin-bottom:16px;">需先将电脑端 Claude Notify 与本账号配对，才能接收审批与提醒。</p>
-        <button class="btn btn-primary btn-full" type="button" onclick="switchTab('settings')">去设置页生成配对码</button>
+      <div class="callout-card-coral">
+        <div class="card-title">尚未配对电脑设备</div>
+        <p class="card-subtitle">需先将电脑端 Claude Notify 与本账号配对，才能接收实时审批与选择提醒。</p>
+        <button class="btn btn-on-coral btn-full" type="button" onclick="switchTab('settings')">去设置页生成 6 位配对码</button>
       </div>
     `;
     return;
@@ -329,18 +328,18 @@ function renderInbox() {
   let html = '';
   if (onlineDesktops.length === 0) {
     html += `
-      <div class="card" style="border-left:4px solid var(--warning); background:rgba(245,158,11,0.08);">
-        <div class="card-title" style="font-size:0.9rem; color:var(--warning); margin-bottom:4px;">已配对电脑当前离线</div>
-        <div class="card-subtitle" style="margin-bottom:0;">请确认电脑右下角托盘中的 Claude Notify 正在运行（双击桌面图标即可启动）。</div>
+      <div class="warning-banner">
+        <div class="card-title" style="font-size:14px; margin-bottom:2px;">已配对电脑当前离线</div>
+        <div class="card-subtitle" style="margin-bottom:0;">请确认电脑右下角托盘中的 Claude Notify 正在运行（双击桌面快捷方式即可启动）。</div>
       </div>
     `;
   }
 
   if (pending.length === 0 && resolved.length === 0) {
-    html += `<div class="empty-state">暂无待处理审批或选择，电脑已配对就绪</div>`;
+    html += `<div class="empty-state">暂无待处理审批或选择<br>电脑已配对就绪</div>`;
   } else {
     if (pending.length > 0) {
-      html += `<h3 style="font-size:0.9rem; color:var(--text-muted); margin-bottom:10px;">待处理 (${pending.length})</h3>`;
+      html += `<div class="section-subhead">待处理 (${pending.length})</div>`;
       for (const act of pending) {
         const isQuestion = act.type === 'question' || act.type === 'AskUserQuestion' || Boolean(act.payload && act.payload.questions);
         const toolInput = act.payload && (act.payload.tool_input || act.payload);
@@ -356,23 +355,30 @@ function renderInbox() {
         }
 
         html += `
-          <div class="card" data-action-id="${escapeHtml(act.id)}" style="border-left: 4px solid var(--warning);">
+          <div class="feature-card" data-action-id="${escapeHtml(act.id)}">
             <div class="card-header">
               <span class="card-title">${escapeHtml(act.title)}</span>
-              <span style="font-size:0.75rem; background:rgba(245,158,11,0.15); color:var(--warning); padding:2px 8px; border-radius:4px;">待处理</span>
+              <span class="badge-coral">待处理</span>
             </div>
-            <div class="card-subtitle">目录: ${escapeHtml(act.cwd || '-')} | 设备: ${escapeHtml(act.device_name || '-')}</div>
-            ${act.summary ? `<p style="font-size:0.9rem; margin-bottom:8px;">${escapeHtml(act.summary)}</p>` : ''}
-            ${codePreview ? `<div class="code-block">${escapeHtml(codePreview)}</div>` : ''}
+            <div class="card-subtitle">目录：${escapeHtml(act.cwd || '-')} · 设备：${escapeHtml(act.device_name || '-')}</div>
+            ${act.summary ? `<p style="font-size:14px; color:var(--color-body-strong); margin-bottom:8px;">${escapeHtml(act.summary)}</p>` : ''}
+            ${codePreview ? `
+              <div class="code-window-card">
+                <div class="code-window-bar">
+                  <span class="code-window-dots"><span></span><span></span><span></span></span>
+                  <span>${escapeHtml(act.tool_name || 'command')}</span>
+                </div>
+                <div class="code-window-body">${escapeHtml(codePreview)}</div>
+              </div>` : ''}
             ${isQuestion ? renderQuestionsHtml(act) : ''}
-            <input type="text" class="action-note-input" placeholder="${isQuestion ? '补充说明（可选）...' : '拒绝原因或附带指令（可选）...'}" style="margin-top:10px; padding:8px 10px; font-size:0.85rem; width:100%;" />
-            <div class="btn-group" style="margin-top:10px;">
+            <input type="text" class="action-note-input" placeholder="${isQuestion ? '补充说明（可选）…' : '拒绝原因或附带指令（可选）…'}" style="margin-top:10px;" />
+            <div class="btn-group">
               ${isQuestion ?
-                `<button class="btn" style="flex:2; background:var(--success);" onclick="submitAnswers('${escapeHtml(act.id)}')">提交选择</button>
-                 <button class="btn" style="flex:1; background:rgba(148,163,184,0.2); color:var(--text-main);" onclick="resolveAction('${escapeHtml(act.id)}', 'desktop')">回电脑处理</button>` :
-                `<button class="btn" style="flex:1.2; background:var(--success);" onclick="resolveAction('${escapeHtml(act.id)}', 'allow')">允许</button>
-                 <button class="btn btn-danger" style="flex:1.2;" onclick="resolveAction('${escapeHtml(act.id)}', 'deny')">拒绝</button>
-                 <button class="btn" style="flex:1; background:rgba(148,163,184,0.2); color:var(--text-main);" onclick="resolveAction('${escapeHtml(act.id)}', 'desktop')">回电脑</button>`
+                `<button class="btn btn-primary" style="flex:2;" onclick="submitAnswers('${escapeHtml(act.id)}')">提交选择</button>
+                 <button class="btn btn-secondary" style="flex:1;" onclick="resolveAction('${escapeHtml(act.id)}', 'desktop')">回电脑</button>` :
+                `<button class="btn btn-primary" style="flex:1.2;" onclick="resolveAction('${escapeHtml(act.id)}', 'allow')">允许</button>
+                 <button class="btn btn-danger-outline" style="flex:1.2;" onclick="resolveAction('${escapeHtml(act.id)}', 'deny')">拒绝</button>
+                 <button class="btn btn-secondary" style="flex:1;" onclick="resolveAction('${escapeHtml(act.id)}', 'desktop')">回电脑</button>`
               }
             </div>
           </div>
@@ -381,19 +387,19 @@ function renderInbox() {
     }
 
     if (resolved.length > 0) {
-      html += `<h3 style="font-size:0.9rem; color:var(--text-muted); margin: 20px 0 10px;">最近记录</h3>`;
+      html += `<div class="section-subhead">最近记录</div>`;
       for (const act of resolved.slice(0, 15)) {
         const dec = act.response && act.response.decision ? act.response.decision : act.status;
         const isPositive = dec === 'allow' || dec === 'answer' || act.status === 'approved';
         const labelMap = { allow: '已允许', deny: '已拒绝', answer: '已回答', desktop: '回电脑处理', cancelled: '已取消' };
         const badgeText = labelMap[dec] || act.status;
         html += `
-          <div class="card" style="opacity: 0.85;">
+          <div class="canvas-card">
             <div class="card-header">
-              <span class="card-title" style="font-size:0.9rem;">${escapeHtml(act.title)}</span>
-              <span style="font-size:0.75rem; background:${isPositive ? 'rgba(34,197,94,0.15); color:var(--success)' : 'rgba(239,68,68,0.15); color:var(--danger)'}; padding:2px 8px; border-radius:4px;">${escapeHtml(badgeText)}</span>
+              <span class="card-title" style="font-size:14px;">${escapeHtml(act.title)}</span>
+              <span class="${isPositive ? 'badge-success' : 'badge-error'}">${escapeHtml(badgeText)}</span>
             </div>
-            <div class="card-subtitle">${escapeHtml(act.cwd || '')}</div>
+            <div class="card-subtitle" style="margin-bottom:0;">${escapeHtml(act.cwd || '')}</div>
           </div>
         `;
       }
@@ -407,19 +413,19 @@ function renderQuestionsHtml(act) {
   const questions = (act.payload && act.payload.questions) || [];
   questions.forEach((q, qIndex) => {
     const qText = q.question || q.text || `问题 ${qIndex + 1}`;
-    qHtml += `<div class="question-block" style="margin-top:10px; padding:10px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border);" data-question-index="${qIndex}" data-question-text="${escapeHtml(qText)}">
-      ${q.header ? `<div style="font-size:0.72rem; color:var(--accent); font-weight:700; margin-bottom:4px;">${escapeHtml(q.header)}</div>` : ''}
-      <p style="font-weight:600; font-size:0.9rem; margin-bottom:8px;">${escapeHtml(qText)}</p>`;
+    qHtml += `<div class="question-block" data-question-index="${qIndex}" data-question-text="${escapeHtml(qText)}">
+      ${q.header ? `<div class="card-eyebrow">${escapeHtml(q.header)}</div>` : ''}
+      <p style="font-weight:500; font-size:15px; color:var(--color-ink); margin-bottom:10px;">${escapeHtml(qText)}</p>`;
     const options = q.options || q.choices || [];
     options.forEach((opt) => {
       const optLabel = typeof opt === 'string' ? opt : (opt.label || opt.text || '');
       const optDesc = typeof opt === 'object' && opt && opt.description ? opt.description : '';
-      qHtml += `<label style="display:flex; align-items:flex-start; gap:8px; font-size:0.86rem; margin-bottom:6px; cursor:pointer; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,0.03);">
-        <input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q_${escapeHtml(act.id)}_${qIndex}" value="${escapeHtml(optLabel)}" style="margin-top:3px; width:auto;" />
-        <span><strong>${escapeHtml(optLabel)}</strong>${optDesc ? `<br><span style="font-size:0.78rem; color:var(--text-muted);">${escapeHtml(optDesc)}</span>` : ''}</span>
+      qHtml += `<label class="question-option">
+        <input type="${q.multiSelect ? 'checkbox' : 'radio'}" name="q_${escapeHtml(act.id)}_${qIndex}" value="${escapeHtml(optLabel)}" />
+        <span><strong>${escapeHtml(optLabel)}</strong>${optDesc ? `<span class="question-option-desc">${escapeHtml(optDesc)}</span>` : ''}</span>
       </label>`;
     });
-    qHtml += `<input type="text" class="custom-answer-input" placeholder="其他 / 自定义回答（可选）..." style="margin-top:6px; padding:7px 10px; font-size:0.85rem; width:100%;" /></div>`;
+    qHtml += `<input type="text" class="custom-answer-input" placeholder="其他 / 自定义回答（可选）…" style="margin-top:6px;" /></div>`;
   });
   return qHtml;
 }
@@ -497,11 +503,10 @@ function renderSessions() {
   const desktopDevices = devicesList.filter(d => d.role === 'desktop');
   if (desktopDevices.length === 0) {
     sessionsContainer.innerHTML = `
-      <div class="card" style="text-align:center; padding:26px 18px;">
-        <div style="font-size:2rem; margin-bottom:10px;">🔗</div>
-        <div class="card-title" style="margin-bottom:8px;">尚未配对电脑设备</div>
-        <p class="card-subtitle" style="margin-bottom:16px;">配对电脑设备后，Claude Code 的对话记录将自动同步到这里。</p>
-        <button class="btn btn-primary btn-full" type="button" onclick="switchTab('settings')">去设置页配对电脑</button>
+      <div class="callout-card-coral">
+        <div class="card-title">尚未配对电脑设备</div>
+        <p class="card-subtitle">配对电脑设备后，Claude Code 的实时对话将自动同步到这里。</p>
+        <button class="btn btn-on-coral btn-full" type="button" onclick="switchTab('settings')">去设置页配对电脑</button>
       </div>
     `;
     return;
@@ -682,7 +687,7 @@ generatePairBtn.addEventListener('click', async () => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    pairCodeDisplay.innerHTML = `配对码：<strong style="color:var(--accent); font-size:1.35rem; letter-spacing:2px;">${data.code}</strong>（5 分钟内有效）`;
+    pairCodeDisplay.innerHTML = `配对码：<span class="pair-code-value">${data.code}</span><div style="font-size:12px; color:var(--color-muted); margin-top:4px;">5 分钟内有效</div>`;
   } catch (err) {
     alert(err.message);
   }
@@ -692,19 +697,19 @@ function renderDevices() {
   let html = '';
   for (const d of devicesList) {
     const statusDot = d.online
-      ? `<span style="color:var(--success); font-size:0.75rem; margin-left:6px;">● 在线</span>`
-      : `<span style="color:var(--text-muted); font-size:0.75rem; margin-left:6px;">○ 离线</span>`;
+      ? `<span class="dot-online">● 在线</span>`
+      : `<span class="dot-offline">○ 离线</span>`;
     html += `
-      <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 0; border-bottom:1px solid var(--border);">
-        <div>
-          <div style="font-weight:600; font-size:0.9rem;">${escapeHtml(d.name)} (${escapeHtml(d.role)})${statusDot}</div>
-          <div style="font-size:0.75rem; color:var(--text-muted);">ID: ${escapeHtml(d.id)}</div>
+      <div class="device-row">
+        <div style="min-width:0; flex:1;">
+          <div class="device-name">${escapeHtml(d.name)} <span class="badge-pill" style="margin-left:4px;">${escapeHtml(d.role)}</span>${statusDot}</div>
+          <div class="device-meta">ID: ${escapeHtml(d.id)}</div>
         </div>
-        ${d.id !== deviceId ? `<button class="btn btn-danger" style="padding:6px 10px; font-size:0.75rem;" onclick="removeDevice('${escapeHtml(d.id)}')">解绑</button>` : `<span style="font-size:0.75rem; color:var(--success);">当前设备</span>`}
+        ${d.id !== deviceId ? `<button class="btn btn-danger-outline btn-sm" onclick="removeDevice('${escapeHtml(d.id)}')">解绑</button>` : `<span class="badge-success">当前设备</span>`}
       </div>
     `;
   }
-  devicesContainer.innerHTML = html || '<div style="color:var(--text-muted); font-size:0.85rem;">暂无其他设备</div>';
+  devicesContainer.innerHTML = html || '<div class="empty-state" style="margin-top:12px;">暂无已配对设备</div>';
 }
 
 window.removeDevice = async function(devId) {
