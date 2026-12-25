@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Claude Notify Desktop</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app-container">
+    <!-- Top Bar -->
+    <header class="top-bar">
+      <div class="brand-area">
+        <svg class="anthropic-star" viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+          <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/>
+        </svg>
+        <span class="brand-title">Claude Notify</span>
+      </div>
+      <div class="status-capsule" id="statusCapsule">
+        <span class="status-dot" id="statusDot"></span>
+        <span id="statusText">连接中...</span>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-nav">
+      <button class="category-tab category-tab-active" data-tab="tab-overview">概览与配对</button>
+      <button class="category-tab" data-tab="tab-settings">参数设置</button>
+      <button class="category-tab" data-tab="tab-logs">运行日志</button>
+    </nav>
+
+    <!-- Main Content Area -->
+    <main class="main-content">
+      <!-- Tab 1: Overview & Pairing -->
+      <section id="tab-overview" class="tab-pane tab-pane-active">
+        <!-- Status Card -->
+        <div class="card">
+          <div class="card-header">
+            <h3>本机状态</h3>
+            <span class="badge" id="badgeHooks">Hooks 未安装</span>
+          </div>
+          <div class="status-grid">
+            <div class="status-item">
+              <span class="label">设备名称</span>
+              <span class="value" id="lblDeviceName">-</span>
+            </div>
+            <div class="status-item">
+              <span class="label">服务器地址</span>
+              <span class="value" id="lblServerUrl">-</span>
+            </div>
+            <div class="status-item">
+              <span class="label">守护进程</span>
+              <span class="value success-text">运行中 (127.0.0.1)</span>
+            </div>
+          </div>
+          <div class="card-actions">
+            <button class="btn btn-primary" id="btnTestNotify">发送双端测试推送</button>
+            <button class="btn btn-secondary" id="btnOpenWeb">打开手机 Web 端</button>
+            <button class="btn btn-secondary" id="btnReconnect">重新连接</button>
+          </div>
+        </div>
+
+        <!-- Bi-directional Pairing Card -->
+        <div class="card">
+          <div class="card-header">
+            <h3>双向设备配对</h3>
+          </div>
+          <div class="pairing-sections">
+            <!-- Generate Pair Code -->
+            <div class="sub-pairing-box">
+              <h4>1. 生成 6 位配对码（给手机/新电脑输入）</h4>
+              <p class="desc">点击下方按钮生成临时 6 位配对码，有效期 5 分钟。</p>
+              <div class="code-display-area" id="codeDisplayArea" style="display: none;">
+                <span class="code-text" id="lblPairCode">------</span>
+                <button class="btn btn-secondary btn-sm" id="btnCopyCode">一键复制</button>
+              </div>
+              <div class="code-timer" id="lblCodeTimer" style="display: none;">剩余有效期: <span id="timerCountdown">300</span>秒</div>
+              <button class="btn btn-primary" id="btnGenerateCode">生成 6 位配对码</button>
+            </div>
+
+            <div class="divider"></div>
+
+            <!-- Join with Pair Code -->
+            <div class="sub-pairing-box">
+              <h4>2. 输入 6 位配对码配对本机</h4>
+              <p class="desc">在其他设备生成的 6 位配对码录入下方完成绑定。</p>
+              <div class="form-group">
+                <label>服务器地址</label>
+                <input type="text" id="joinServerUrl" placeholder="https://your-server.com">
+              </div>
+              <div class="form-group">
+                <label>6 位配对码</label>
+                <input type="text" id="joinCode" placeholder="例如 849201" maxlength="6">
+              </div>
+              <div class="form-group">
+                <label>主密钥 Master Key (可选)</label>
+                <input type="password" id="joinMasterKey" placeholder="若服务器配置了MASTER_KEY必填">
+              </div>
+              <button class="btn btn-primary" id="btnJoinPair">立即配对本机并安装 Hooks</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Paired Devices List -->
+        <div class="card">
+          <div class="card-header">
+            <h3>已配对设备</h3>
+            <button class="btn btn-secondary btn-sm" id="btnRefreshDevices">刷新</button>
+          </div>
+          <div class="devices-list" id="devicesList">
+            <div class="empty-state">暂无其他配对设备</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 2: Settings -->
+      <section id="tab-settings" class="tab-pane">
+        <div class="card">
+          <div class="card-header">
+            <h3>连接与执行参数</h3>
+          </div>
+          <form id="settingsForm">
+            <div class="form-group">
+              <label>服务器地址 (Server URL)</label>
+              <input type="text" id="cfgServerUrl" placeholder="https://your-server.com" required>
+            </div>
+            <div class="form-group">
+              <label>本机设备名称 (Device Name)</label>
+              <input type="text" id="cfgDeviceName" placeholder="My Work PC" required>
+            </div>
+            <div class="form-group">
+              <label>本地 HTTP 代理 (Proxy URL, 留空直连)</label>
+              <input type="text" id="cfgProxyUrl" placeholder="http://127.0.0.1:10808">
+            </div>
+            <div class="form-group">
+              <label>Claude 可执行命令</label>
+              <input type="text" id="cfgClaudeBin" placeholder="claude">
+            </div>
+            <div class="form-group">
+              <label>审批超时时间 (秒)</label>
+              <input type="number" id="cfgTimeoutSec" value="300">
+            </div>
+            <div class="form-group checkbox-group">
+              <label>
+                <input type="checkbox" id="cfgDesktopNotify"> 开启本机桌面弹窗通知
+              </label>
+            </div>
+            <button type="submit" class="btn btn-primary">保存并重新连接</button>
+          </form>
+        </div>
+
+        <!-- Hooks Management Card -->
+        <div class="card">
+          <div class="card-header">
+            <h3>Claude Code Hooks 管理</h3>
+            <span class="badge" id="badgeHooksStatus">状态检测中...</span>
+          </div>
+          <p class="desc" id="lblSettingsPath">配置文件路径: ~/.claude/settings.json</p>
+          <div class="card-actions">
+            <button class="btn btn-primary" id="btnInstallHooks">一键安装 / 修复 Hooks</button>
+            <button class="btn btn-danger" id="btnUninstallHooks">安全卸载 Hooks</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tab 3: Logs -->
+      <section id="tab-logs" class="tab-pane">
+        <div class="card log-card-container">
+          <div class="card-header">
+            <h3>守护进程实时日志</h3>
+            <button class="btn btn-secondary btn-sm" id="btnRefreshLogs">刷新日志</button>
+          </div>
+          <div class="code-window-card" id="logWindow">
+            <div class="log-line">正在加载日志...</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Bottom Footer Notice -->
+    <footer class="footer-notice">
+      <span class="notice-text">关闭此窗口后，Claude Notify 将继续在右下角系统托盘后台运行。</span>
+    </footer>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

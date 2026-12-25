@@ -13,6 +13,28 @@ function getClaudeSettingsPath(customPath) {
   return path.join(os.homedir(), '.claude', 'settings.json');
 }
 
+export function checkHooksInstalled(settingsPathInput) {
+  const settingsPath = getClaudeSettingsPath(settingsPathInput);
+  try {
+    if (!fs.existsSync(settingsPath)) return false;
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    if (!settings.hooks || !settings.hooks.PermissionRequest) return false;
+    const permHooks = settings.hooks.PermissionRequest;
+    for (const entry of permHooks) {
+      if (entry && Array.isArray(entry.hooks)) {
+        for (const h of entry.hooks) {
+          const cmd = h.command || '';
+          const argsStr = Array.isArray(h.args) ? h.args.join(' ') : '';
+          if (cmd.includes('claude-notify') || cmd.includes('hook.js') || argsStr.includes('claude-notify') || argsStr.includes('hook.js')) {
+            return true;
+          }
+        }
+      }
+    }
+  } catch (e) {}
+  return false;
+}
+
 export function installHooks(settingsPathInput) {
   const settingsPath = getClaudeSettingsPath(settingsPathInput);
   let settings = {};

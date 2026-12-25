@@ -45,6 +45,75 @@ test('Transcript parser test', async () => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
+test('Desktop UI server test (/local/api/state and static index.html)', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
+  const configPath = path.join(tmpDir, 'config.json');
+
+  fs.writeFileSync(configPath, JSON.stringify({
+    serverUrl: 'http://localhost:9999',
+    token: 'secret-token',
+    deviceId: 'test-dev',
+    deviceName: 'TestPC',
+    timeoutSec: 300,
+    desktopNotify: true
+  }, null, 2), 'utf8');
+
+  const originalEnvConfig = process.env.CLAUDE_NOTIFY_CONFIG;
+  const originalEnvDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+  const originalPort = process.env.CLAUDE_NOTIFY_UI_PORT;
+
+  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
+  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
+  process.env.CLAUDE_NOTIFY_UI_PORT = '0';
+
+  const { startDesktopUiServer } = await import('../src/desktop-ui.js');
+  const server = startDesktopUiServer({
+    getWsConnected: () => true,
+    reconnectWs: () => {}
+  });
+
+  try {
+    if (!server.listening) {
+      await new Promise((resolve) => server.once('listening', resolve));
+    }
+    const testPort = server.address().port;
+
+    const stateRes = await new Promise((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/local/api/state`, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+      }).on('error', reject);
+    });
+
+    assert.strictEqual(stateRes.status, 200);
+    assert.strictEqual(stateRes.body.wsConnected, true);
+    assert.strictEqual(stateRes.body.config.deviceName, 'TestPC');
+    assert.strictEqual(stateRes.body.config.hasToken, true);
+    assert.strictEqual(stateRes.body.config.token, undefined);
+
+    const htmlRes = await new Promise((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/`, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => resolve({ status: res.statusCode, body: data }));
+      }).on('error', reject);
+    });
+
+    assert.strictEqual(htmlRes.status, 200);
+    assert.ok(htmlRes.body.includes('Claude Notify'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (originalEnvConfig) process.env.CLAUDE_NOTIFY_CONFIG = originalEnvConfig;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG;
+    if (originalEnvDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = originalEnvDir;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+    if (originalPort) process.env.CLAUDE_NOTIFY_UI_PORT = originalPort;
+    else delete process.env.CLAUDE_NOTIFY_UI_PORT;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
 test('Install and uninstall hooks with nested structure and preservation', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
   const settingsPath = path.join(tmpDir, 'settings.json');
@@ -83,6 +152,75 @@ test('Install and uninstall hooks with nested structure and preservation', async
   assert.strictEqual(uninstalled.hooks.PermissionRequest, undefined);
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('Desktop UI server test (/local/api/state and static index.html)', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
+  const configPath = path.join(tmpDir, 'config.json');
+
+  fs.writeFileSync(configPath, JSON.stringify({
+    serverUrl: 'http://localhost:9999',
+    token: 'secret-token',
+    deviceId: 'test-dev',
+    deviceName: 'TestPC',
+    timeoutSec: 300,
+    desktopNotify: true
+  }, null, 2), 'utf8');
+
+  const originalEnvConfig = process.env.CLAUDE_NOTIFY_CONFIG;
+  const originalEnvDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+  const originalPort = process.env.CLAUDE_NOTIFY_UI_PORT;
+
+  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
+  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
+  process.env.CLAUDE_NOTIFY_UI_PORT = '0';
+
+  const { startDesktopUiServer } = await import('../src/desktop-ui.js');
+  const server = startDesktopUiServer({
+    getWsConnected: () => true,
+    reconnectWs: () => {}
+  });
+
+  try {
+    if (!server.listening) {
+      await new Promise((resolve) => server.once('listening', resolve));
+    }
+    const testPort = server.address().port;
+
+    const stateRes = await new Promise((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/local/api/state`, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+      }).on('error', reject);
+    });
+
+    assert.strictEqual(stateRes.status, 200);
+    assert.strictEqual(stateRes.body.wsConnected, true);
+    assert.strictEqual(stateRes.body.config.deviceName, 'TestPC');
+    assert.strictEqual(stateRes.body.config.hasToken, true);
+    assert.strictEqual(stateRes.body.config.token, undefined);
+
+    const htmlRes = await new Promise((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/`, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => resolve({ status: res.statusCode, body: data }));
+      }).on('error', reject);
+    });
+
+    assert.strictEqual(htmlRes.status, 200);
+    assert.ok(htmlRes.body.includes('Claude Notify'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (originalEnvConfig) process.env.CLAUDE_NOTIFY_CONFIG = originalEnvConfig;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG;
+    if (originalEnvDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = originalEnvDir;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+    if (originalPort) process.env.CLAUDE_NOTIFY_UI_PORT = originalPort;
+    else delete process.env.CLAUDE_NOTIFY_UI_PORT;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });
 
 test('Integration test for hook.js via subprocess stdin', async () => {
@@ -129,4 +267,73 @@ test('Integration test for hook.js via subprocess stdin', async () => {
   });
 
   fs.rmSync(tmpDir, { recursive: true, force: true });
+});
+
+test('Desktop UI server test (/local/api/state and static index.html)', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
+  const configPath = path.join(tmpDir, 'config.json');
+
+  fs.writeFileSync(configPath, JSON.stringify({
+    serverUrl: 'http://localhost:9999',
+    token: 'secret-token',
+    deviceId: 'test-dev',
+    deviceName: 'TestPC',
+    timeoutSec: 300,
+    desktopNotify: true
+  }, null, 2), 'utf8');
+
+  const originalEnvConfig = process.env.CLAUDE_NOTIFY_CONFIG;
+  const originalEnvDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+  const originalPort = process.env.CLAUDE_NOTIFY_UI_PORT;
+
+  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
+  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
+  process.env.CLAUDE_NOTIFY_UI_PORT = '0';
+
+  const { startDesktopUiServer } = await import('../src/desktop-ui.js');
+  const server = startDesktopUiServer({
+    getWsConnected: () => true,
+    reconnectWs: () => {}
+  });
+
+  try {
+    if (!server.listening) {
+      await new Promise((resolve) => server.once('listening', resolve));
+    }
+    const testPort = server.address().port;
+
+    const stateRes = await new Promise((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/local/api/state`, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+      }).on('error', reject);
+    });
+
+    assert.strictEqual(stateRes.status, 200);
+    assert.strictEqual(stateRes.body.wsConnected, true);
+    assert.strictEqual(stateRes.body.config.deviceName, 'TestPC');
+    assert.strictEqual(stateRes.body.config.hasToken, true);
+    assert.strictEqual(stateRes.body.config.token, undefined);
+
+    const htmlRes = await new Promise((resolve, reject) => {
+      http.get(`http://127.0.0.1:${testPort}/`, (res) => {
+        let data = '';
+        res.on('data', chunk => data += chunk);
+        res.on('end', () => resolve({ status: res.statusCode, body: data }));
+      }).on('error', reject);
+    });
+
+    assert.strictEqual(htmlRes.status, 200);
+    assert.ok(htmlRes.body.includes('Claude Notify'));
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (originalEnvConfig) process.env.CLAUDE_NOTIFY_CONFIG = originalEnvConfig;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG;
+    if (originalEnvDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = originalEnvDir;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+    if (originalPort) process.env.CLAUDE_NOTIFY_UI_PORT = originalPort;
+    else delete process.env.CLAUDE_NOTIFY_UI_PORT;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
 });

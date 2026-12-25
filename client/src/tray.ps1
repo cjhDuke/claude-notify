@@ -1,142 +1,160 @@
-﻿Add-Type -AssemblyName System.Windows.Forms
-Add-Type -AssemblyName System.Drawing
+﻿param([switch]$OpenWindow)
 
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $ErrorActionPreference = 'SilentlyContinue'
 
-# Prevent duplicate tray instances
-$mutexName = 'Global\ClaudeNotifyTraySingleton'
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+
+$mutexName = "Global\ClaudeNotifyTrayMutex"
 $createdNew = $false
 $mutex = New-Object System.Threading.Mutex($true, $mutexName, [ref]$createdNew)
-if (-not $createdNew) {
-  [System.Windows.Forms.MessageBox]::Show("Claude Notify 已在系统托盘运行（右下角图标）。", "Claude Notify", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
-  exit 0
-}
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
-$cliPath = Join-Path $scriptDir 'cli.js'
-$nodeExe = (Get-Command node -ErrorAction SilentlyContinue).Source
-if (-not $nodeExe) { $nodeExe = 'node.exe' }
+$projectRoot = Split-Path -Parent $scriptDir
+$cliScript = Join-Path $projectRoot "src\cli.js"
+$configDir = if ($env:CLAUDE_NOTIFY_CONFIG_DIR) { $env:CLAUDE_NOTIFY_CONFIG_DIR } else { Join-Path $HOME ".claude-notify" }
+$logPath = Join-Path $configDir "daemon.log"
 
-$daemonProc = $null
-
-function Start-NotifyDaemon {
-  if ($script:daemonProc -and -not $script:daemonProc.HasExited) {
-    return
-  }
-  $psi = New-Object System.Diagnostics.ProcessStartInfo
-  $psi.FileName = $nodeExe
-  $psi.Arguments = "`"$cliPath`" daemon"
-  $psi.UseShellExecute = $false
-  $psi.CreateNoWindow = $true
-  $psi.WindowStyle = [System.Diagnostics.ProcessWindowStyle]::Hidden
-  $script:daemonProc = [System.Diagnostics.Process]::Start($psi)
+if (-not (Test-Path $configDir)) {
+    New-Item -ItemType Directory -Path $configDir -Force | Out-Null
 }
 
-function Stop-NotifyDaemon {
-  if ($script:daemonProc -and -not $script:daemonProc.HasExited) {
-    try { $script:daemonProc.Kill() } catch {}
-  }
-  $script:daemonProc = $null
+function Write-DaemonLog($msg) {
+    $timestamp = (Get-Date).ToString("yyyy-MM-ddTHH:mm:ssZ")
+    Add-Content -Path $logPath -Value "[$timestamp] [Tray] $msg" -Encoding utf8
 }
 
-# Generate a clean blue/indigo rounded star icon in memory
-function New-TrayIcon {
-  $bmp = New-Object System.Drawing.Bitmap(32, 32)
-  $g = [System.Drawing.Graphics]::FromImage($bmp)
-  $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
-  $bgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 204, 120, 92))
-  $g.FillEllipse($bgBrush, 1, 1, 30, 30)
-  $font = New-Object System.Drawing.Font('Segoe UI', 16, [System.Drawing.FontStyle]::Bold)
-  $fgBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::White)
-  $sf = New-Object System.Drawing.StringFormat
-  $sf.Alignment = [System.Drawing.StringAlignment]::Center
-  $sf.LineAlignment = [System.Drawing.StringAlignment]::Center
-  $g.DrawString('C', $font, $fgBrush, (New-Object System.Drawing.RectangleF(0, 0, 32, 32)), $sf)
-  $g.Dispose()
-  $hIcon = $bmp.GetHicon()
-  $icon = [System.Drawing.Icon]::FromHandle($hIcon)
-  return $icon
-}
-
-Start-NotifyDaemon
-
-$trayIcon = New-Object System.Windows.Forms.NotifyIcon
-$trayIcon.Icon = New-TrayIcon
-$trayIcon.Text = 'Claude Notify (运行中)'
-$trayIcon.Visible = $true
-
-$menu = New-Object System.Windows.Forms.ContextMenuStrip
-
-$statusItem = New-Object System.Windows.Forms.ToolStripMenuItem('● 后台守护进程运行中')
-$statusItem.Enabled = $false
-$menu.Items.Add($statusItem) | Out-Null
-$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) | Out-Null
-
-$pairItem = New-Object System.Windows.Forms.ToolStripMenuItem('生成 6 位手机配对码')
-$pairItem.Add_Click({
-  try {
-    $code = (& $nodeExe $cliPath pair-code 2>&1 | Out-String).Trim()
-    if ($code -match '^\d{6}$') {
-      [System.Windows.Forms.Clipboard]::SetText($code)
-      [System.Windows.Forms.MessageBox]::Show("6 位配对码：$code`n`n已自动复制到剪贴板（5 分钟内有效）。`n请在 iPhone 主屏幕打开 Claude Notify 输入此配对码。", "Claude Notify 手机配对", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information) | Out-Null
-    } else {
-      [System.Windows.Forms.MessageBox]::Show("生成配对码失败：`n$code", "Claude Notify", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
+function Start-DaemonProcess {
+    $daemonProc = Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*cli.js*daemon*" }
+    if (-not $daemonProc) {
+        Write-DaemonLog "Starting background daemon..."
+        Start-Process node -ArgumentList "`"$cliScript`"", "daemon" -WorkingDirectory $projectRoot -WindowStyle Hidden
     }
-  } catch {
-    [System.Windows.Forms.MessageBox]::Show("执行出错：$($_.Exception.Message)", "Claude Notify", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error) | Out-Null
-  }
+}
+
+function Stop-DaemonProcess {
+    Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -like "*cli.js*daemon*" } | ForEach-Object {
+        Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Open-DesktopAppWindow {
+    Start-DaemonProcess
+    Start-Sleep -Milliseconds 1200
+
+    $url = "http://127.0.0.1:3459"
+    $edgePaths = @(
+        "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+        "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe",
+        "$env:LocalAppData\Microsoft\Edge\Application\msedge.exe"
+    )
+    $chromePaths = @(
+        "$env:ProgramFiles\Google\Chrome\Application\chrome.exe",
+        "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe",
+        "$env:LocalAppData\Google\Chrome\Application\chrome.exe"
+    )
+
+    $browserPath = $null
+    foreach ($p in $edgePaths) { if (Test-Path $p) { $browserPath = $p; break } }
+    if (-not $browserPath) {
+        foreach ($p in $chromePaths) { if (Test-Path $p) { $browserPath = $p; break } }
+    }
+
+    $userDataDir = Join-Path $env:LOCALAPPDATA "ClaudeNotifyEdgeProfile"
+
+    if ($browserPath) {
+        Start-Process $browserPath -ArgumentList "--app=$url", "--window-size=480,800", "--user-data-dir=`"$userDataDir`""
+    } else {
+        Start-Process $url
+    }
+}
+
+# If mutex already exists and another instance is running, just open window if requested and exit
+if (-not $createdNew) {
+    if ($OpenWindow) {
+        # Send signal or invoke browser
+        Open-DesktopAppWindow
+    }
+    exit 0
+}
+
+Start-DaemonProcess
+
+if ($OpenWindow) {
+    Open-DesktopAppWindow
+}
+
+# Tray Icon setup
+$notifyIcon = New-Object System.Windows.Forms.NotifyIcon
+$notifyIcon.Text = "Claude Notify"
+
+try {
+    $iconBmp = New-Object System.Drawing.Bitmap 16, 16
+    $graphics = [System.Drawing.Graphics]::FromImage($iconBmp)
+    $graphics.Clear([System.Drawing.Color]::FromArgb(204, 120, 92)) # Coral primary
+    $icon = [System.Drawing.Icon]::FromHandle($iconBmp.GetHicon())
+    $notifyIcon.Icon = $icon
+} catch {
+    $notifyIcon.Icon = [System.Drawing.SystemIcons]::Application
+}
+
+$notifyIcon.Visible = $true
+
+$contextMenu = New-Object System.Windows.Forms.ContextMenu
+
+$menuOpen = New-Object System.Windows.Forms.MenuItem("打开控制面板")
+$menuOpen.add_Click({ Open-DesktopAppWindow })
+$contextMenu.MenuItems.Add($menuOpen)
+
+$menuPair = New-Object System.Windows.Forms.MenuItem("生成 6 位配对码")
+$menuPair.add_Click({
+    Open-DesktopAppWindow
 })
-$menu.Items.Add($pairItem) | Out-Null
+$contextMenu.MenuItems.Add($menuPair)
 
-$openWebItem = New-Object System.Windows.Forms.ToolStripMenuItem('打开 Web 控制台')
-$openWebItem.Add_Click({
-  Start-Process 'https://claudenotify.dukechen.top'
+$menuTest = New-Object System.Windows.Forms.MenuItem("发送测试推送")
+$menuTest.add_Click({
+    try {
+        Invoke-RestMethod -Uri "http://127.0.0.1:3459/local/api/test-notify" -Method Post | Out-Null
+        [System.Windows.Forms.MessageBox]::Show("测试推送已发送！", "Claude Notify", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Information)
+    } catch {
+        [System.Windows.Forms.MessageBox]::Show("发送测试推送失败: $_", "Claude Notify", [System.Windows.Forms.MessageBoxButtons]::OK, [System.Windows.Forms.MessageBoxIcon]::Error)
+    }
 })
-$menu.Items.Add($openWebItem) | Out-Null
+$contextMenu.MenuItems.Add($menuTest)
 
-$testItem = New-Object System.Windows.Forms.ToolStripMenuItem('发送测试推送')
-$testItem.Add_Click({
-  Start-Process -FilePath $nodeExe -ArgumentList "`"$cliPath`" test-notify" -WindowStyle Hidden
+$menuReconnect = New-Object System.Windows.Forms.MenuItem("重启后台连接")
+$menuReconnect.add_Click({
+    try {
+        Invoke-RestMethod -Uri "http://127.0.0.1:3459/local/api/reconnect" -Method Post | Out-Null
+    } catch {}
 })
-$menu.Items.Add($testItem) | Out-Null
+$contextMenu.MenuItems.Add($menuReconnect)
 
-$restartItem = New-Object System.Windows.Forms.ToolStripMenuItem('重启后台连接')
-$restartItem.Add_Click({
-  Stop-NotifyDaemon
-  Start-Sleep -Milliseconds 400
-  Start-NotifyDaemon
-  $trayIcon.ShowBalloonTip(2500, 'Claude Notify', '后台连接已重启', [System.Windows.Forms.ToolTipIcon]::Info)
+$contextMenu.MenuItems.Add("-") | Out-Null
+
+$menuExit = New-Object System.Windows.Forms.MenuItem("退出 Claude Notify")
+$menuExit.add_Click({
+    Stop-DaemonProcess
+    $notifyIcon.Visible = $false
+    $notifyIcon.Dispose()
+    [System.Windows.Forms.Application]::Exit()
 })
-$menu.Items.Add($restartItem) | Out-Null
+$contextMenu.MenuItems.Add($menuExit)
 
-$menu.Items.Add((New-Object System.Windows.Forms.ToolStripSeparator)) | Out-Null
+$notifyIcon.ContextMenu = $contextMenu
 
-$exitItem = New-Object System.Windows.Forms.ToolStripMenuItem('退出 Claude Notify')
-$exitItem.Add_Click({
-  $watchdog.Stop()
-  Stop-NotifyDaemon
-  $trayIcon.Visible = $false
-  $trayIcon.Dispose()
-  $mutex.ReleaseMutex()
-  [System.Windows.Forms.Application]::Exit()
+$notifyIcon.add_Click({
+    param($sender, $e)
+    if ($e.Button -eq [System.Windows.Forms.MouseButtons]::Left) {
+        Open-DesktopAppWindow
+    }
 })
-$menu.Items.Add($exitItem) | Out-Null
-
-$trayIcon.ContextMenuStrip = $menu
-$trayIcon.Add_DoubleClick({
-  $pairItem.PerformClick()
-})
-
-# Keep daemon alive automatically
-$watchdog = New-Object System.Windows.Forms.Timer
-$watchdog.Interval = 5000
-$watchdog.Add_Tick({
-  if (-not $script:daemonProc -or $script:daemonProc.HasExited) {
-    Start-NotifyDaemon
-  }
-})
-$watchdog.Start()
-
-$trayIcon.ShowBalloonTip(3000, 'Claude Notify 已启动', '右键托盘图标可生成 6 位手机配对码或测试推送', [System.Windows.Forms.ToolTipIcon]::Info)
 
 [System.Windows.Forms.Application]::Run()
+
+if ($mutex) {
+    $mutex.ReleaseMutex()
+    $mutex.Dispose()
+}

@@ -6,6 +6,7 @@ import { apiCall, resolveProxyUrl, createProxyAgent } from './api.js';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import { startDesktopUiServer } from './desktop-ui.js';
 
 function appendDaemonLog(line) {
   try {
@@ -163,6 +164,21 @@ export async function runDaemon() {
   }
 
   connectWs();
+
+  // Start Local Desktop UI Server
+  try {
+    startDesktopUiServer({
+      getWsConnected: () => ws && ws.readyState === WebSocket.OPEN,
+      reconnectWs: () => {
+        if (ws) {
+          try { ws.close(); } catch (e) {}
+        }
+        connectWs();
+      }
+    });
+  } catch (e) {
+    console.error('Failed to start desktop UI server:', e);
+  }
 
   setInterval(async () => {
     try {

@@ -109,8 +109,14 @@
             <div class="card-eyebrow">PAIRING</div>
             <div class="card-title">配对新设备</div>
             <p class="card-subtitle">生成 6 位一次性配对码（5 分钟有效），用于在电脑或新手机上快速接入。</p>
-            <button class="btn btn-secondary btn-full" id="generate-pair-btn" type="button">生成 6 位配对码</button>
-            <div id="pair-code-display" class="pair-code-box"></div>
+            <button class="btn btn-secondary btn-full" id="generate-pair-btn" type="button" style="margin-bottom:12px;">生成 6 位配对码</button>
+            <div id="pair-code-display" class="pair-code-box" style="margin-bottom:12px;"></div>
+            
+            <div class="field-group" style="margin-bottom:8px;">
+              <label for="join-pair-code-input">输入 6 位配对码绑定设备</label>
+              <input type="text" id="join-pair-code-input" inputmode="numeric" pattern="[0-9]*" placeholder="例如 849201" maxlength="6">
+            </div>
+            <button class="btn btn-primary btn-full" id="join-pair-btn" type="button">使用配对码配对</button>
           </div>
 
           <div class="canvas-card">

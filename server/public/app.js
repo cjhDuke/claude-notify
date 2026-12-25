@@ -733,6 +733,38 @@ generatePairBtn.addEventListener('click', async () => {
   }
 });
 
+// Join with pair code from Settings
+const joinPairBtn = document.getElementById('join-pair-btn');
+const joinPairCodeInput = document.getElementById('join-pair-code-input');
+joinPairBtn?.addEventListener('click', async () => {
+  const code = joinPairCodeInput.value.trim();
+  const devName = deviceNameInput.value.trim() || 'My iPhone';
+  if (!code || code.length !== 6) {
+    alert('请输入有效的 6 位配对码');
+    return;
+  }
+  try {
+    const res = await fetch('/api/auth/pair', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code, deviceName: devName, role: 'mobile' })
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || 'Pairing failed');
+
+    token = data.token;
+    deviceId = data.deviceId;
+    localStorage.setItem('claude_notify_token', token);
+    localStorage.setItem('claude_notify_device_id', deviceId);
+    
+    alert('配对并切换设备成功！');
+    joinPairCodeInput.value = '';
+    showApp();
+  } catch (err) {
+    alert('配对失败: ' + err.message);
+  }
+});
+
 function renderDevices() {
   let html = '';
   for (const d of devicesList) {
