@@ -1,10 +1,11 @@
 :root, [data-theme="light"] {
-  --lg-glass: rgb(255 255 255 / 0.34);
-  --lg-glass-active: rgb(255 255 255 / 0.52);
+  --lg-glass: rgb(255 255 255 / 0.30);
+  --lg-glass-active: rgb(255 255 255 / 0.48);
   --lg-glass-clear: rgb(255 255 255 / 0.14);
-  --lg-surface: rgb(255 255 255 / 0.40);
-  --lg-field-glass: rgb(255 255 255 / 0.32);
-  --lg-field-glass-active: rgb(255 255 255 / 0.50);
+  --lg-surface: rgb(255 255 255 / 0.36);
+  --lg-field-glass: rgb(255 255 255 / 0.28);
+  --lg-field-glass-active: rgb(255 255 255 / 0.46);
+  --lg-fill: #1c1c1e;
 }
 
 * {
@@ -38,6 +39,12 @@ html, body {
   animation: jelly-pop 0.3s ease;
 }
 
+/* TabBar minimal 18x18 line icons */
+.lg-tab-icon > svg {
+  width: 18px;
+  height: 18px;
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 4px;
@@ -53,4 +60,86 @@ html, body {
 
 code, pre {
   font-family: 'JetBrains Mono', monospace;
+}
+
+/* Markdown message body */
+.md-body {
+  font-size: 14px;
+  line-height: 1.55;
+  color: #1c1c1e;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.md-body > *:first-child {
+  margin-top: 0;
+}
+
+.md-body > *:last-child {
+  margin-bottom: 0;
+}
+
+.md-body p {
+  margin: 0 0 8px 0;
+}
+
+.md-body h1,
+.md-body h2,
+.md-body h3,
+.md-body h4,
+.md-body h5,
+.md-body h6 {
+  margin: 10px 0 6px 0;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #1c1c1e;
+}
+
+.md-body h1 { font-size: 17px; }
+.md-body h2 { font-size: 16px; }
+.md-body h3 { font-size: 15px; }
+.md-body h4, .md-body h5, .md-body h6 { font-size: 14px; }
+
+.md-body ul,
+.md-body ol {
+  margin: 6px 0 8px 0;
+  padding-left: 18px;
+}
+
+.md-body li {
+  margin: 3px 0;
+}
+
+.md-body code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12.5px;
+  background: rgba(0, 0, 0, 0.06);
+  color: #1c1c1e;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+.md-body pre {
+  margin: 8px 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: #181715;
+  color: #f2f2f7;
+  overflow-x: auto;
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.md-body pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+}
+
+.md-body a {
+  color: #1c1c1e;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
