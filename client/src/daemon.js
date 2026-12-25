@@ -1,9 +1,19 @@
 import WebSocket from 'ws';
-import { loadConfig, loadSessions, upsertSession } from './config.js';
+import fs from 'node:fs';
+import { loadConfig, loadSessions, upsertSession, getConfigDir } from './config.js';
 import { parseTranscript } from './transcript.js';
 import { apiCall, resolveProxyUrl, createProxyAgent } from './api.js';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
+import path from 'node:path';
+
+function appendDaemonLog(line) {
+  try {
+    const logPath = path.join(getConfigDir(), 'daemon.log');
+    fs.mkdirSync(path.dirname(logPath), { recursive: true });
+    fs.appendFileSync(logPath, `[${new Date().toISOString()}] ${line}\n`, 'utf8');
+  } catch {}
+}
 
 export async function runDaemon() {
   const config = loadConfig();
@@ -53,48 +63,84 @@ export async function runDaemon() {
           const sessionInfo = sessions[sessionId] || {};
           const workCwd = cwd || sessionInfo.cwd || process.cwd();
           const claudeBin = config.claudeBin || 'claude';
+          const args = ['--resume', sessionId, '-p', text];
 
-          const isWin = os.platform() === 'win32';
-          // Fix Windows spawn: avoid shell: true with cmd /c + claudeBin quoting issues
-          let cmd = claudeBin;
-          let args = ['--resume', sessionId, '-p', text];
+          appendDaemonLog(`Executing remote prompt for ${sessionId} in ${workCwd}: ${text.slice(0, 120)}`);
+          console.log(`Executing: ${claudeBin} ${args.join(' ')} in ${workCwd}`);
 
-          if (isWin) {
-            cmd = 'cmd.exe';
-            args = ['/d', '/s', '/c', claudeBin, '--resume', sessionId, '-p', text];
-          }
-
-          console.log(`Executing: ${cmd} ${args.join(' ')} in ${workCwd}`);
-          const child = spawn(cmd, args, {
+          const child = spawn(claudeBin, args, {
             cwd: workCwd,
             shell: false,
             windowsHide: true,
-            stdio: 'inherit'
+            stdio: ['ignore', 'pipe', 'pipe']
+          });
+
+          let stdoutBuf = '';
+          let stderrBuf = '';
+          child.stdout?.on('data', (chunk) => {
+            stdoutBuf += chunk.toString('utf8');
+          });
+          child.stderr?.on('data', (chunk) => {
+            stderrBuf += chunk.toString('utf8');
+          });
+
+          child.on('error', async (err) => {
+            appendDaemonLog(`Spawn error for ${sessionId}: ${err.message}`);
+            try {
+              await apiCall(config.serverUrl, '/api/sessions/sync', 'POST', config.token, {
+                deviceId: config.deviceId,
+                deviceName: config.deviceName,
+                sessionId,
+                cwd: workCwd,
+                transcriptPath: sessionInfo.transcriptPath || '',
+                title: sessionId,
+                status: 'active',
+                messages: [{
+                  id: `err-${Date.now()}`,
+                  role: 'tool',
+                  toolName: 'remote_prompt_error',
+                  text: `无法启动 claude 进程: ${err.message}`,
+                  timestamp: Date.now()
+                }]
+              }, 8000);
+            } catch {}
           });
 
           child.on('close', async (code) => {
+            appendDaemonLog(`Claude resume exited (${code}) for ${sessionId}. stdout=${stdoutBuf.length}B stderr=${stderrBuf.length}B`);
             console.log(`Claude resume process exited with code ${code}`);
             try {
-              // Re-read latest session info to get current lastSyncedLine
               const freshSessions = loadSessions();
               const freshInfo = freshSessions[sessionId] || sessionInfo;
+              let syncedMessages = [];
               if (freshInfo.transcriptPath) {
                 const { messages, nextLine } = await parseTranscript(freshInfo.transcriptPath, freshInfo.lastSyncedLine || 0);
                 upsertSession(sessionId, { lastSyncedLine: nextLine });
-                if (messages.length > 0) {
-                  await apiCall(config.serverUrl, '/api/sessions/sync', 'POST', config.token, {
-                    deviceId: config.deviceId,
-                    deviceName: config.deviceName,
-                    sessionId,
-                    cwd: workCwd,
-                    transcriptPath: freshInfo.transcriptPath,
-                    title: sessionId,
-                    status: 'active',
-                    messages
-                  }, 5000);
-                }
+                syncedMessages = messages;
+              }
+              if (syncedMessages.length === 0 && (stdoutBuf.trim() || stderrBuf.trim())) {
+                syncedMessages = [{
+                  id: `resp-${Date.now()}`,
+                  role: code === 0 ? 'assistant' : 'tool',
+                  toolName: code === 0 ? null : `exit_${code}`,
+                  text: (stdoutBuf.trim() || stderrBuf.trim()).slice(0, 4000),
+                  timestamp: Date.now()
+                }];
+              }
+              if (syncedMessages.length > 0) {
+                await apiCall(config.serverUrl, '/api/sessions/sync', 'POST', config.token, {
+                  deviceId: config.deviceId,
+                  deviceName: config.deviceName,
+                  sessionId,
+                  cwd: workCwd,
+                  transcriptPath: freshInfo.transcriptPath || '',
+                  title: sessionId,
+                  status: 'active',
+                  messages: syncedMessages
+                }, 8000);
               }
             } catch (e) {
+              appendDaemonLog(`Post-exec sync error: ${e.message}`);
               console.error('Error syncing transcript after remote prompt:', e);
             }
           });

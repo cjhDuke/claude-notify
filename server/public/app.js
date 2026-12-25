@@ -550,16 +550,33 @@ window.openSessionDetail = async function(sessionId) {
 
     let chatHtml = '';
     for (const m of data.messages) {
+      const rawText = m.text || '';
+      const isInternalSystem = m.role === 'user' && /^\s*<(task-notification|system-reminder|local-command-stdout|command-name|command-message)/i.test(rawText);
+
+      if (isInternalSystem) {
+        const summaryMatch = rawText.match(/<summary>([\s\S]*?)<\/summary>/i);
+        const brief = summaryMatch ? summaryMatch[1].trim() : rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+        chatHtml += `<details class="chat-system-notice">
+          <summary>系统事件 · ${escapeHtml(brief || '内部通知')}</summary>
+          <pre class="chat-system-pre">${escapeHtml(rawText.trim())}</pre>
+        </details>`;
+        continue;
+      }
+
       let roleClass = 'assistant';
       if (m.role === 'user') roleClass = 'user';
       else if (m.role === 'tool') roleClass = 'tool';
 
+      const bodyHtml = roleClass === 'tool'
+        ? `<div class="md-plain">${escapeHtml(rawText)}</div>`
+        : `<div class="md-body">${renderMarkdown(rawText)}</div>`;
+
       chatHtml += `<div class="chat-bubble ${roleClass}">
-        ${m.tool_name ? `<div style="font-size:0.75rem; font-weight:700; margin-bottom:4px;">Tool: ${escapeHtml(m.tool_name)}</div>` : ''}
-        ${escapeHtml(m.text)}
+        ${m.tool_name ? `<div style="font-size:11px; font-weight:600; opacity:0.8; margin-bottom:4px;">Tool: ${escapeHtml(m.tool_name)}</div>` : ''}
+        ${bodyHtml}
       </div>`;
     }
-    sessionChatContainer.innerHTML = chatHtml;
+    sessionChatContainer.innerHTML = chatHtml || '<div class="empty-state">暂无对话内容</div>';
     sessionChatContainer.scrollTop = sessionChatContainer.scrollHeight;
   } catch (err) {
     alert(err.message);
@@ -734,6 +751,98 @@ function urlBase64ToUint8Array(base64String) {
     outputArray[i] = rawData.charCodeAt(i);
   }
   return outputArray;
+}
+
+function renderMarkdown(md) {
+  if (!md) return '';
+  // Extract fenced code blocks first so their contents are never altered
+  const codeBlocks = [];
+  let text = String(md).replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+    const idx = codeBlocks.length;
+    codeBlocks.push({ lang: lang || 'code', code: code.replace(/\n$/, '') });
+    return `@@CODEBLOCK_${idx}@@`;
+  });
+
+  const formatInline = (str) => {
+    let s = escapeHtml(str);
+    // Inline code
+    s = s.replace(/`([^`]+)`/g, '<code class="md-inline-code">$1</code>');
+    // Links [text](https://...)
+    s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a class="md-link" href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    // Bold **text**
+    s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+    // Italic *text*
+    s = s.replace(/(^|[^*])\*([^*]+)\*(?!\*)/g, '$1<em>$2</em>');
+    return s;
+  };
+
+  const lines = text.split(/\r?\n/);
+  const out = [];
+  let inUl = false;
+  let inOl = false;
+
+  const closeLists = () => {
+    if (inUl) { out.push('</ul>'); inUl = false; }
+    if (inOl) { out.push('</ol>'); inOl = false; }
+  };
+
+  for (const line of lines) {
+    const codeMatch = line.trim().match(/^@@CODEBLOCK_(\d+)@@$/);
+    if (codeMatch) {
+      closeLists();
+      const blk = codeBlocks[Number(codeMatch[1])];
+      out.push(`<div class="md-code-wrap"><div class="md-code-lang">${escapeHtml(blk.lang)}</div><pre class="md-code-pre"><code>${escapeHtml(blk.code)}</code></pre></div>`);
+      continue;
+    }
+
+    if (/^\s*---+\s*$/.test(line)) {
+      closeLists();
+      out.push('<hr class="md-hr" />');
+      continue;
+    }
+
+    const hMatch = line.match(/^(#{1,4})\s+(.+)$/);
+    if (hMatch) {
+      closeLists();
+      const level = Math.min(hMatch[1].length + 2, 6);
+      out.push(`<h${level} class="md-heading">${formatInline(hMatch[2])}</h${level}>`);
+      continue;
+    }
+
+    const bqMatch = line.match(/^>\s?(.*)$/);
+    if (bqMatch) {
+      closeLists();
+      out.push(`<blockquote class="md-quote">${formatInline(bqMatch[1])}</blockquote>`);
+      continue;
+    }
+
+    const ulMatch = line.match(/^\s*[-*+]\s+(.+)$/);
+    if (ulMatch) {
+      if (inOl) { out.push('</ol>'); inOl = false; }
+      if (!inUl) { out.push('<ul class="md-list">'); inUl = true; }
+      out.push(`<li>${formatInline(ulMatch[1])}</li>`);
+      continue;
+    }
+
+    const olMatch = line.match(/^\s*\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (inUl) { out.push('</ul>'); inUl = false; }
+      if (!inOl) { out.push('<ol class="md-list">'); inOl = true; }
+      out.push(`<li>${formatInline(olMatch[1])}</li>`);
+      continue;
+    }
+
+    if (line.trim() === '') {
+      closeLists();
+      out.push('<div class="md-spacer"></div>');
+      continue;
+    }
+
+    closeLists();
+    out.push(`<p class="md-p">${formatInline(line)}</p>`);
+  }
+  closeLists();
+  return out.join('');
 }
 
 function escapeHtml(str) {
