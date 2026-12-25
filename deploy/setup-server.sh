@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-DOMAIN="${1:-claudenotify.dukechen.top}"
+DOMAIN="${1:-notify.example.com}"
 APP_DIR="/opt/claude-notify"
 
 sed -i 's/\r$//' "$APP_DIR/deploy/renew-cert.sh" "$APP_DIR/deploy/claude-notify.service" "$APP_DIR/deploy/nginx-claudenotify.conf"
@@ -12,7 +12,7 @@ cat > "$APP_DIR/server/.env" <<EOF
 PORT=3456
 HOST=127.0.0.1
 DATA_DIR=$APP_DIR/server/data
-VAPID_SUBJECT=mailto:admin@dukechen.top
+VAPID_SUBJECT=mailto:admin@example.com
 MASTER_KEY=$MKEY
 EOF
 chmod 600 "$APP_DIR/server/.env"

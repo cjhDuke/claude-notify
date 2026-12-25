@@ -23,7 +23,7 @@ export function initPush(dataDir = './data') {
     console.log(`[Claude Notify] Generated new VAPID keys and saved to ${vapidPath}`);
   }
 
-  const vapidSubject = process.env.VAPID_SUBJECT || 'mailto:admin@dukechen.top';
+  const vapidSubject = process.env.VAPID_SUBJECT || 'mailto:admin@example.com';
   webpush.setVapidDetails(vapidSubject, vapidKeys.publicKey, vapidKeys.privateKey);
   return vapidKeys.publicKey;
 }
