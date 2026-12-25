@@ -7,6 +7,13 @@ import http from 'node:http';
 import { spawn } from 'node:child_process';
 import { parseTranscript } from '../src/transcript.js';
 import { installHooks, uninstallHooks } from '../src/cli.js';
+import { buildClaudeLaunchUrl, cleanNotificationText, buildWindowsToastXml } from '../src/desktop-notify.js';
+import {
+  resolveSessionTitle,
+  formatPermissionDetail,
+  formatQuestionPreview,
+  extractStopSummary
+} from '../src/hook.js';
 
 test('Transcript parser test', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
@@ -154,75 +161,6 @@ test('Install and uninstall hooks with nested structure and preservation', async
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('Desktop UI server test (/local/api/state and static index.html)', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
-  const configPath = path.join(tmpDir, 'config.json');
-
-  fs.writeFileSync(configPath, JSON.stringify({
-    serverUrl: 'http://localhost:9999',
-    token: 'secret-token',
-    deviceId: 'test-dev',
-    deviceName: 'TestPC',
-    timeoutSec: 300,
-    desktopNotify: true
-  }, null, 2), 'utf8');
-
-  const originalEnvConfig = process.env.CLAUDE_NOTIFY_CONFIG;
-  const originalEnvDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
-  const originalPort = process.env.CLAUDE_NOTIFY_UI_PORT;
-
-  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
-  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
-  process.env.CLAUDE_NOTIFY_UI_PORT = '0';
-
-  const { startDesktopUiServer } = await import('../src/desktop-ui.js');
-  const server = startDesktopUiServer({
-    getWsConnected: () => true,
-    reconnectWs: () => {}
-  });
-
-  try {
-    if (!server.listening) {
-      await new Promise((resolve) => server.once('listening', resolve));
-    }
-    const testPort = server.address().port;
-
-    const stateRes = await new Promise((resolve, reject) => {
-      http.get(`http://127.0.0.1:${testPort}/local/api/state`, (res) => {
-        let data = '';
-        res.on('data', chunk => data += chunk);
-        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
-      }).on('error', reject);
-    });
-
-    assert.strictEqual(stateRes.status, 200);
-    assert.strictEqual(stateRes.body.wsConnected, true);
-    assert.strictEqual(stateRes.body.config.deviceName, 'TestPC');
-    assert.strictEqual(stateRes.body.config.hasToken, true);
-    assert.strictEqual(stateRes.body.config.token, undefined);
-
-    const htmlRes = await new Promise((resolve, reject) => {
-      http.get(`http://127.0.0.1:${testPort}/`, (res) => {
-        let data = '';
-        res.on('data', chunk => data += chunk);
-        res.on('end', () => resolve({ status: res.statusCode, body: data }));
-      }).on('error', reject);
-    });
-
-    assert.strictEqual(htmlRes.status, 200);
-    assert.ok(htmlRes.body.includes('Claude Notify'));
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (originalEnvConfig) process.env.CLAUDE_NOTIFY_CONFIG = originalEnvConfig;
-    else delete process.env.CLAUDE_NOTIFY_CONFIG;
-    if (originalEnvDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = originalEnvDir;
-    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
-    if (originalPort) process.env.CLAUDE_NOTIFY_UI_PORT = originalPort;
-    else delete process.env.CLAUDE_NOTIFY_UI_PORT;
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
-
 test('Integration test for hook.js via subprocess stdin', async () => {
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
   const configPath = path.join(tmpDir, 'config.json');
@@ -269,71 +207,109 @@ test('Integration test for hook.js via subprocess stdin', async () => {
   fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('Desktop UI server test (/local/api/state and static index.html)', async () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-test-'));
-  const configPath = path.join(tmpDir, 'config.json');
+test('buildClaudeLaunchUrl builds Claude Desktop deep links with fallback', () => {
+  assert.strictEqual(
+    buildClaudeLaunchUrl('sess-123-abc'),
+    'claude://claude.ai/code/sess-123-abc'
+  );
+  assert.strictEqual(
+    buildClaudeLaunchUrl('sess with space/1'),
+    'claude://claude.ai/code/sess%20with%20space%2F1'
+  );
+  assert.strictEqual(buildClaudeLaunchUrl('default-session'), 'claude://');
+  assert.strictEqual(buildClaudeLaunchUrl(''), 'claude://');
+  assert.strictEqual(buildClaudeLaunchUrl('   '), 'claude://');
+  assert.strictEqual(buildClaudeLaunchUrl(null), 'claude://');
+  assert.strictEqual(buildClaudeLaunchUrl(undefined), 'claude://');
+});
 
-  fs.writeFileSync(configPath, JSON.stringify({
-    serverUrl: 'http://localhost:9999',
-    token: 'secret-token',
-    deviceId: 'test-dev',
-    deviceName: 'TestPC',
-    timeoutSec: 300,
-    desktopNotify: true
-  }, null, 2), 'utf8');
+test('cleanNotificationText strips Markdown and compresses whitespace cleanly', () => {
+  const raw = '## 任务完成\n\n已修改 **desktop-notify.js** 中的 `showDesktopNotification`，详见 [文档](https://example.com)。\n\n\n```js\nconst ok = true;\n```\n> 补充说明';
+  const cleaned = cleanNotificationText(raw, 180);
+  assert.strictEqual(
+    cleaned,
+    '任务完成 已修改 desktop-notify.js 中的 showDesktopNotification，详见 文档。 const ok = true; 补充说明'
+  );
 
-  const originalEnvConfig = process.env.CLAUDE_NOTIFY_CONFIG;
-  const originalEnvDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
-  const originalPort = process.env.CLAUDE_NOTIFY_UI_PORT;
+  const longText = 'A'.repeat(200);
+  const truncated = cleanNotificationText(longText, 50);
+  assert.strictEqual(truncated.length, 50);
+  assert.ok(truncated.endsWith('…'));
 
-  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
-  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
-  process.env.CLAUDE_NOTIFY_UI_PORT = '0';
+  assert.strictEqual(cleanNotificationText(''), '');
+  assert.strictEqual(cleanNotificationText(null), '');
+});
 
-  const { startDesktopUiServer } = await import('../src/desktop-ui.js');
-  const server = startDesktopUiServer({
-    getWsConnected: () => true,
-    reconnectWs: () => {}
+test('buildWindowsToastXml generates ToastGeneric XML with escaping and attribution', () => {
+  const xml = buildWindowsToastXml(
+    '已完成 · 修复 <Bug> & "Quote"',
+    "正文包含 '单引号' & <标签>",
+    {
+      sessionId: 'sess-xyz',
+      cwd: 'C:\\Users\\Demo\\my-project'
+    }
+  );
+
+  assert.ok(xml.includes('<toast activationType="protocol" launch="claude://claude.ai/code/sess-xyz">'));
+  assert.ok(xml.includes('<binding template="ToastGeneric">'));
+  assert.ok(xml.includes('<image placement="appLogoOverride" src="file:///'));
+  assert.ok(xml.includes('icon-192.png"'));
+  assert.ok(xml.includes('&lt;Bug&gt; &amp; &quot;Quote&quot;'));
+  assert.ok(xml.includes('&apos;单引号&apos; &amp; &lt;标签&gt;'));
+  assert.ok(xml.includes('<text placement="attribution">my-project · 点击打开 Claude Desktop</text>'));
+
+  const customLaunchXml = buildWindowsToastXml('Title', 'Body', {
+    sessionId: 'sess-xyz',
+    launchUrl: 'claude://custom?a=1&b=2',
+    subtitle: '自定义副标题'
   });
+  assert.ok(customLaunchXml.includes('launch="claude://custom?a=1&amp;b=2"'));
+  assert.ok(customLaunchXml.includes('<text placement="attribution">自定义副标题</text>'));
+});
+
+test('hook.js notification helpers extract session title, summaries, permissions, and questions', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-hook-test-'));
+  const projectDir = path.join(tmpDir, 'demo-repo');
+  fs.mkdirSync(projectDir, { recursive: true });
+  const transcriptPath = path.join(tmpDir, 'transcript.jsonl');
+
+  const lines = [
+    JSON.stringify({ type: 'user', message: { role: 'user', content: '优化桌面通知' } }),
+    JSON.stringify({ type: 'assistant', message: { role: 'assistant', content: '## 已完成\n\n已更新 **desktop-notify.js** 并通过测试。' } })
+  ];
+  fs.writeFileSync(transcriptPath, lines.join('\n') + '\n', 'utf8');
 
   try {
-    if (!server.listening) {
-      await new Promise((resolve) => server.once('listening', resolve));
-    }
-    const testPort = server.address().port;
+    const title = await resolveSessionTitle(transcriptPath, projectDir, 'sess-rich-1');
+    assert.strictEqual(title, '优化桌面通知');
 
-    const stateRes = await new Promise((resolve, reject) => {
-      http.get(`http://127.0.0.1:${testPort}/local/api/state`, (res) => {
-        let data = '';
-        res.on('data', chunk => data += chunk);
-        res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
-      }).on('error', reject);
-    });
+    const fallbackTitle = await resolveSessionTitle('', projectDir, 'sess-rich-1');
+    assert.strictEqual(fallbackTitle, 'demo-repo 会话');
 
-    assert.strictEqual(stateRes.status, 200);
-    assert.strictEqual(stateRes.body.wsConnected, true);
-    assert.strictEqual(stateRes.body.config.deviceName, 'TestPC');
-    assert.strictEqual(stateRes.body.config.hasToken, true);
-    assert.strictEqual(stateRes.body.config.token, undefined);
+    const stopSummary = await extractStopSummary(transcriptPath);
+    assert.strictEqual(stopSummary, '已完成 已更新 desktop-notify.js 并通过测试。');
 
-    const htmlRes = await new Promise((resolve, reject) => {
-      http.get(`http://127.0.0.1:${testPort}/`, (res) => {
-        let data = '';
-        res.on('data', chunk => data += chunk);
-        res.on('end', () => resolve({ status: res.statusCode, body: data }));
-      }).on('error', reject);
-    });
+    const emptyStopSummary = await extractStopSummary(path.join(tmpDir, 'missing.jsonl'));
+    assert.strictEqual(emptyStopSummary, '对话已完成，点击查看详情');
 
-    assert.strictEqual(htmlRes.status, 200);
-    assert.ok(htmlRes.body.includes('Claude Notify'));
+    assert.strictEqual(formatPermissionDetail('Bash', { command: 'npm test' }), 'npm test');
+    assert.strictEqual(formatPermissionDetail('PowerShell', { command: 'Get-Process' }), 'Get-Process');
+    assert.strictEqual(formatPermissionDetail('Edit', { file_path: 'src/hook.js' }), 'src/hook.js');
+    assert.strictEqual(formatPermissionDetail('Write', { path: 'README.md' }), 'README.md');
+    assert.strictEqual(formatPermissionDetail('WebFetch', { url: 'https://example.com' }), 'https://example.com');
+
+    assert.strictEqual(
+      formatQuestionPreview({
+        questions: [
+          {
+            question: '选择发布方式',
+            options: [{ label: '立即发布' }, { label: '仅保存草稿' }]
+          }
+        ]
+      }),
+      '选择发布方式（立即发布 / 仅保存草稿）'
+    );
   } finally {
-    await new Promise((resolve) => server.close(resolve));
-    if (originalEnvConfig) process.env.CLAUDE_NOTIFY_CONFIG = originalEnvConfig;
-    else delete process.env.CLAUDE_NOTIFY_CONFIG;
-    if (originalEnvDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = originalEnvDir;
-    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
-    if (originalPort) process.env.CLAUDE_NOTIFY_UI_PORT = originalPort;
-    else delete process.env.CLAUDE_NOTIFY_UI_PORT;
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

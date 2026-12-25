@@ -1,10 +1,83 @@
 import fs from 'node:fs';
 import { loadConfig, upsertSession, loadSessions } from './config.js';
 import { parseTranscript, extractSessionTitle } from './transcript.js';
-import { showDesktopNotification } from './desktop-notify.js';
+import { showDesktopNotification, cleanNotificationText } from './desktop-notify.js';
 import { apiCall } from './api.js';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+
+export async function resolveSessionTitle(transcriptPath, cwd, sessionId) {
+  const dirName = cwd ? cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop() : '';
+  try {
+    const title = await extractSessionTitle(transcriptPath, cwd, sessionId);
+    if (title && title !== 'Claude 会话') {
+      return title;
+    }
+  } catch (e) {}
+  if (dirName) return `${dirName} 会话`;
+  return sessionId && sessionId !== 'default-session' ? sessionId.slice(0, 8) : 'Claude 会话';
+}
+
+export function formatPermissionDetail(name, input) {
+  const obj = input && typeof input === 'object' ? input : {};
+  const lower = String(name || '').toLowerCase();
+  let raw = '';
+  if (lower === 'bash' || lower === 'powershell') {
+    raw = obj.command || obj.cmd || obj.script || '';
+  } else if (lower === 'edit' || lower === 'write' || lower === 'read' || lower === 'multiedit' || lower === 'notebookedit') {
+    raw = obj.file_path || obj.path || obj.notebook_path || '';
+  } else {
+    raw = obj.command || obj.file_path || obj.path || obj.url || obj.pattern || obj.query || obj.description || obj.prompt || '';
+    if (!raw && Object.keys(obj).length > 0) {
+      raw = Object.entries(obj)
+        .slice(0, 3)
+        .map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`)
+        .join(', ');
+    }
+  }
+  return cleanNotificationText(raw, 140) || `请求执行 ${name || '操作'}`;
+}
+
+export function formatQuestionPreview(input) {
+  const questions = Array.isArray(input?.questions) ? input.questions : [];
+  const firstQ = questions[0];
+  if (!firstQ) {
+    return '请在手机端或终端确认下一步操作';
+  }
+  const qText = cleanNotificationText(firstQ.question || firstQ.header || firstQ.title || '', 120);
+  const rawOptions = Array.isArray(firstQ.options) ? firstQ.options : [];
+  const optLabels = rawOptions
+    .map(opt => cleanNotificationText(typeof opt === 'string' ? opt : (opt?.label || opt?.title || opt?.value || ''), 30))
+    .filter(Boolean)
+    .slice(0, 4);
+
+  if (qText && optLabels.length > 0) {
+    return cleanNotificationText(`${qText}（${optLabels.join(' / ')}）`, 180);
+  }
+  if (qText) {
+    return qText;
+  }
+  if (optLabels.length > 0) {
+    return cleanNotificationText(`可选项：${optLabels.join(' / ')}`, 180);
+  }
+  return '请在手机端或终端确认下一步操作';
+}
+
+export async function extractStopSummary(transcriptPath) {
+  try {
+    if (transcriptPath && fs.existsSync(transcriptPath)) {
+      const { messages } = await parseTranscript(transcriptPath, 0);
+      const assistantMsgs = messages.filter(m => m.role === 'assistant' && m.text && m.text.trim());
+      if (assistantMsgs.length > 0) {
+        const textMsgs = assistantMsgs.filter(m => !/^\[Tool Use:[^\]]*\]$/.test(m.text.trim()));
+        const targetMsg = textMsgs.length > 0 ? textMsgs[textMsgs.length - 1] : assistantMsgs[assistantMsgs.length - 1];
+        const cleaned = cleanNotificationText(targetMsg.text, 180);
+        if (cleaned) return cleaned;
+      }
+    }
+  } catch (e) {}
+  return '对话已完成，点击查看详情';
+}
 
 export async function handleHook() {
   let rawInput = '';
@@ -81,13 +154,16 @@ export async function handleHook() {
 
     if (hookEventName === 'PermissionRequest') {
       await syncTranscript(2000);
+      const sessionTitle = await resolveSessionTitle(transcriptPath, cwd, sessionId);
+      const cleanDetail = formatPermissionDetail(toolName, toolInput);
+      const notifyTitle = `请求权限 · ${toolName || '未知工具'}`;
+      const notifyBody = `${sessionTitle}：${cleanDetail}`;
 
       if (config.desktopNotify) {
-        showDesktopNotification('Claude 请求权限', `工具: ${toolName}`);
+        showDesktopNotification(notifyTitle, notifyBody, { sessionId, cwd });
       }
 
-      const detailInput = toolInput.command || toolInput.file_path || toolInput.path || JSON.stringify(toolInput);
-      const summaryStr = `Claude requests permission to run ${toolName}: ${detailInput}`.slice(0, 180);
+      const summaryStr = notifyBody.slice(0, 180);
 
       let actionId = null;
       try {
@@ -152,9 +228,11 @@ export async function handleHook() {
       }
 
       await syncTranscript(2000);
+      const sessionTitle = await resolveSessionTitle(transcriptPath, cwd, sessionId);
+      const questionPreview = formatQuestionPreview(toolInput);
 
       if (config.desktopNotify) {
-        showDesktopNotification('Claude 需要你做选择', '请在手机端或终端确认');
+        showDesktopNotification(`等待选择 · ${sessionTitle}`, questionPreview, { sessionId, cwd });
       }
 
       let actionId = null;
@@ -166,7 +244,7 @@ export async function handleHook() {
           cwd,
           type: 'question',
           title: 'Claude AskUserQuestion',
-          summary: 'Claude needs your input',
+          summary: questionPreview,
           toolName: 'AskUserQuestion',
           payload: toolInput
         }, 5000);
@@ -220,27 +298,12 @@ export async function handleHook() {
 
     if (hookEventName === 'Stop') {
       await syncTranscript(2000);
-
-      // Extract last assistant message text for summary (max 180 chars)
-      let summaryText = 'Claude 任务已完成';
-      try {
-        if (transcriptPath && fs.existsSync(transcriptPath)) {
-          const sessions = loadSessions();
-          const sInfo = sessions[sessionId] || {};
-          // Parse all or recent to find last assistant message
-          const { messages } = await parseTranscript(transcriptPath, 0);
-          const assistantMsgs = messages.filter(m => m.role === 'assistant' && m.text);
-          if (assistantMsgs.length > 0) {
-            const lastMsg = assistantMsgs[assistantMsgs.length - 1];
-            if (lastMsg.text) {
-              summaryText = lastMsg.text.slice(0, 180);
-            }
-          }
-        }
-      } catch (e) {}
+      const sessionTitle = await resolveSessionTitle(transcriptPath, cwd, sessionId);
+      const summaryText = await extractStopSummary(transcriptPath);
+      const stopTitle = `已完成 · ${sessionTitle}`;
 
       if (config.desktopNotify) {
-        showDesktopNotification('Claude 任务已完成', summaryText);
+        showDesktopNotification(stopTitle, summaryText, { sessionId, cwd });
       }
       try {
         await apiCall(config.serverUrl, '/api/notify', 'POST', config.token, {
@@ -249,7 +312,7 @@ export async function handleHook() {
           deviceName: config.deviceName,
           cwd,
           event: 'stop',
-          title: 'Claude 任务已完成',
+          title: stopTitle,
           body: summaryText
         }, 3000);
       } catch (e) {}
@@ -258,9 +321,11 @@ export async function handleHook() {
 
     if (hookEventName === 'Notification') {
       await syncTranscript(2000);
-      const notifyBody = inputData.message || 'Claude notification';
+      const sessionTitle = await resolveSessionTitle(transcriptPath, cwd, sessionId);
+      const notifyTitle = `通知 · ${sessionTitle}`;
+      const notifyBody = cleanNotificationText(inputData.message || '收到来自 Claude 的新通知', 180) || '收到来自 Claude 的新通知';
       if (config.desktopNotify) {
-        showDesktopNotification('Claude 通知', notifyBody);
+        showDesktopNotification(notifyTitle, notifyBody, { sessionId, cwd });
       }
       try {
         await apiCall(config.serverUrl, '/api/notify', 'POST', config.token, {
@@ -269,7 +334,7 @@ export async function handleHook() {
           deviceName: config.deviceName,
           cwd,
           event: 'notification',
-          title: 'Claude Notification',
+          title: notifyTitle,
           body: notifyBody
         }, 3000);
       } catch (e) {}
