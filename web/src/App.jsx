@@ -2,23 +2,20 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Button, Glass, TabBar, Input } from 'glisse';
 import { renderMarkdown } from './markdown.js';
 
-function ClaudeStarIcon() {
+function ClaudeBrandLogo({ size = 24 }) {
   return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="#cc785c"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      aria-hidden="true"
-    >
-      <line x1="8" y1="1.5" x2="8" y2="14.5" />
-      <line x1="1.5" y1="8" x2="14.5" y2="8" />
-      <line x1="3.4" y1="3.4" x2="12.6" y2="12.6" />
-      <line x1="12.6" y1="3.4" x2="3.4" y2="12.6" />
-    </svg>
+    <img
+      src="/icon-192.png?v=2"
+      alt="Claude Notify"
+      width={size}
+      height={size}
+      style={{
+        borderRadius: Math.round(size * 0.25),
+        display: 'block',
+        flexShrink: 0,
+        boxShadow: '0 1px 4px rgba(204, 120, 92, 0.25)'
+      }}
+    />
   );
 }
 
@@ -681,9 +678,11 @@ export default function App() {
       <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#faf9f5', padding: '16px', overflowY: 'auto' }}>
         <Glass style={{ width: '100%', maxWidth: '400px', padding: '32px 24px', borderRadius: '24px' }}>
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <h1 className="claude-serif" style={{ fontSize: '24px', fontWeight: 600, margin: '0 0 8px 0', color: '#141413', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
-              <ClaudeStarIcon />
-              <span>Claude Notify</span>
+            <div style={{ display: 'flex', justifyContent: 'center', marginBottom: '14px' }}>
+              <ClaudeBrandLogo size={48} />
+            </div>
+            <h1 className="claude-serif" style={{ fontSize: '24px', fontWeight: 600, margin: '0 0 8px 0', color: '#141413' }}>
+              Claude Notify
             </h1>
             <p style={{ fontSize: '14px', color: '#6c6a64', margin: 0, lineHeight: 1.45 }}>远程协作与即时审批，连接桌面端与移动端会话。</p>
           </div>
@@ -761,7 +760,7 @@ export default function App() {
         borderBottom: '1px solid rgba(20, 20, 19, 0.07)'
       }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '18px', color: '#141413' }}>
-          <ClaudeStarIcon />
+          <ClaudeBrandLogo size={24} />
           <span className="claude-serif">Claude Notify</span>
         </div>
         <div style={{
