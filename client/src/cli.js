@@ -151,16 +151,18 @@ export async function cliMain() {
     let masterKey = '';
     let pairCode = '';
     let deviceName = os.hostname();
+    let proxyUrl = '';
 
     for (let i = 1; i < args.length; i++) {
       if (args[i] === '--url' && args[i + 1]) serverUrl = args[++i];
       if (args[i] === '--key' && args[i + 1]) masterKey = args[++i];
       if (args[i] === '--code' && args[i + 1]) pairCode = args[++i];
       if (args[i] === '--name' && args[i + 1]) deviceName = args[++i];
+      if (args[i] === '--proxy' && args[i + 1]) proxyUrl = args[++i];
     }
 
     if (!serverUrl || (!masterKey && !pairCode)) {
-      console.error('Usage: claude-notify setup --url <serverUrl> (--key <masterKey> | --code <pairCode>) [--name <deviceName>]');
+      console.error('Usage: claude-notify setup --url <serverUrl> (--key <masterKey> | --code <pairCode>) [--name <deviceName>] [--proxy <proxyUrl>]');
       process.exit(1);
     }
 
@@ -171,13 +173,13 @@ export async function cliMain() {
           masterKey,
           deviceName,
           role: 'desktop'
-        });
+        }, 15000, proxyUrl || undefined);
       } else {
         res = await apiCall(serverUrl, '/api/auth/pair', 'POST', '', {
           code: pairCode,
           deviceName,
           role: 'desktop'
-        });
+        }, 15000, proxyUrl || undefined);
       }
 
       const { token, deviceId } = res;
@@ -185,7 +187,8 @@ export async function cliMain() {
         serverUrl,
         token,
         deviceId,
-        deviceName
+        deviceName,
+        proxyUrl
       });
       console.log(`Setup successful! Device ID: ${deviceId}, Name: ${deviceName}`);
       installHooks();

@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 import { loadConfig, loadSessions, upsertSession } from './config.js';
 import { parseTranscript } from './transcript.js';
-import { apiCall } from './api.js';
+import { apiCall, resolveProxyUrl, createProxyAgent } from './api.js';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
 
@@ -28,7 +28,10 @@ export async function runDaemon() {
     const finalUrl = `${wsUrl}/ws?token=${encodeURIComponent(config.token)}&role=desktop&deviceId=${encodeURIComponent(config.deviceId)}&deviceName=${encodeURIComponent(config.deviceName)}`;
 
     console.log(`Connecting to WebSocket: ${finalUrl}`);
-    ws = new WebSocket(finalUrl);
+    const proxyUrl = resolveProxyUrl(config.proxyUrl);
+    const isSecure = finalUrl.startsWith('wss://');
+    const agent = proxyUrl ? createProxyAgent(proxyUrl, isSecure) : undefined;
+    ws = new WebSocket(finalUrl, agent ? { agent } : undefined);
 
     ws.on('open', () => {
       console.log('WebSocket connected.');

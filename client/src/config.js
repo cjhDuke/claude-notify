@@ -29,7 +29,8 @@ export function loadConfig() {
     deviceName: os.hostname(),
     timeoutSec: 300,
     desktopNotify: true,
-    claudeBin: 'claude'
+    claudeBin: 'claude',
+    proxyUrl: ''
   };
   try {
     if (fs.existsSync(configPath)) {
