@@ -17,10 +17,16 @@ function appendDaemonLog(line) {
 }
 
 export async function runDaemon() {
+  process.on('uncaughtException', (err) => {
+    appendDaemonLog(`Uncaught exception: ${err?.stack || err?.message || err}`);
+  });
+  process.on('unhandledRejection', (reason) => {
+    appendDaemonLog(`Unhandled rejection: ${reason?.stack || reason?.message || reason}`);
+  });
+
   const config = loadConfig();
   if (!config.serverUrl || !config.token) {
-    console.error('Error: Not configured. Run claude-notify setup first.');
-    process.exit(1);
+    appendDaemonLog('Daemon started without serverUrl/token; waiting for setup via Desktop UI.');
   }
 
   console.log(`Starting Claude Notify Daemon for device: ${config.deviceId} (${config.deviceName})`);

@@ -152,7 +152,16 @@ $notifyIcon.add_Click({
     }
 })
 
+# Keep background daemon alive automatically every 5s
+$watchdog = New-Object System.Windows.Forms.Timer
+$watchdog.Interval = 5000
+$watchdog.Add_Tick({
+    Start-DaemonProcess
+})
+$watchdog.Start()
+
 [System.Windows.Forms.Application]::Run()
+$watchdog.Stop()
 
 if ($mutex) {
     $mutex.ReleaseMutex()

@@ -76,6 +76,11 @@ document.addEventListener('DOMContentLoaded', () => {
       cfgTimeoutSec.value = data.config.timeoutSec || 300;
       cfgDesktopNotify.checked = Boolean(data.config.desktopNotify);
 
+      const joinServerInput = document.getElementById('joinServerUrl');
+      if (joinServerInput && !joinServerInput.value && data.config.serverUrl) {
+        joinServerInput.value = data.config.serverUrl;
+      }
+
     } catch (e) {
       console.error('Failed to load state:', e);
     }
