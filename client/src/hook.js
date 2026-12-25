@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import { loadConfig, upsertSession, loadSessions } from './config.js';
-import { parseTranscript } from './transcript.js';
+import { parseTranscript, extractSessionTitle } from './transcript.js';
 import { showDesktopNotification } from './desktop-notify.js';
 import { apiCall } from './api.js';
 import { fileURLToPath } from 'node:url';
@@ -53,13 +53,14 @@ export async function handleHook() {
       });
 
       if (messages.length > 0) {
+        const sessionTitle = await extractSessionTitle(transcriptPath, cwd, sessionId);
         await apiCall(config.serverUrl, '/api/sessions/sync', 'POST', config.token, {
           deviceId: config.deviceId,
           deviceName: config.deviceName,
           sessionId,
           cwd,
           transcriptPath,
-          title: sessionId,
+          title: sessionTitle,
           status: 'active',
           messages
         }, timeout);

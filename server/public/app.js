@@ -925,4 +925,14 @@ function escapeHtml(str) {
     .replace(/'/g, '&#039;');
 }
 
+// Silky Jelly Spring Animation on all buttons, tabs, and session cards
+document.addEventListener('click', (e) => {
+  const target = e.target.closest('.btn, .nav-item, .session-item');
+  if (!target || target.disabled) return;
+  target.classList.remove('jelly-pop');
+  void target.offsetWidth;
+  target.classList.add('jelly-pop');
+  target.addEventListener('animationend', () => target.classList.remove('jelly-pop'), { once: true });
+}, { passive: true });
+
 init();

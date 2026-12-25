@@ -27,6 +27,45 @@ function extractTextFromContent(content) {
   return JSON.stringify(content);
 }
 
+export async function extractSessionTitle(transcriptPath, cwd = '', fallbackId = '') {
+  let latestTitle = '';
+  let latestSummary = '';
+  let firstUserText = '';
+
+  if (transcriptPath && fs.existsSync(transcriptPath)) {
+    try {
+      const fileStream = fs.createReadStream(transcriptPath, { encoding: 'utf8' });
+      const rl = readline.createInterface({ input: fileStream, crlfDelay: Infinity });
+      for await (const line of rl) {
+        if (!line.trim()) continue;
+        try {
+          const obj = JSON.parse(line);
+          if (obj.type === 'custom-title' && obj.customTitle) {
+            latestTitle = String(obj.customTitle).trim();
+          } else if (obj.type === 'summary' && obj.summary) {
+            latestSummary = String(obj.summary).trim();
+          } else if (!firstUserText && obj.type === 'user' && !obj.isMeta && !obj.isSidechain) {
+            const raw = obj.message?.content ?? obj.content ?? '';
+            const txt = extractTextFromContent(raw).replace(/\s+/g, ' ').trim();
+            if (txt && !txt.startsWith('<') && !txt.startsWith('[Tool Result:')) {
+              firstUserText = txt.length > 26 ? txt.slice(0, 26) + '…' : txt;
+            }
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
+  if (latestTitle) return latestTitle;
+  if (latestSummary) return latestSummary.length > 32 ? latestSummary.slice(0, 32) + '…' : latestSummary;
+  if (firstUserText) return firstUserText;
+  if (cwd) {
+    const base = cwd.replace(/[\\/]+$/, '').split(/[\\/]/).pop();
+    if (base) return `${base} 会话`;
+  }
+  return fallbackId ? fallbackId.slice(0, 8) : 'Claude 会话';
+}
+
 export async function parseTranscript(transcriptPath, fromLine = 0) {
   if (!transcriptPath || !fs.existsSync(transcriptPath)) {
     return { messages: [], nextLine: fromLine };

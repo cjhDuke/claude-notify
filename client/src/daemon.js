@@ -1,7 +1,7 @@
 import WebSocket from 'ws';
 import fs from 'node:fs';
 import { loadConfig, loadSessions, upsertSession, getConfigDir } from './config.js';
-import { parseTranscript } from './transcript.js';
+import { parseTranscript, extractSessionTitle } from './transcript.js';
 import { apiCall, resolveProxyUrl, createProxyAgent } from './api.js';
 import { spawn } from 'node:child_process';
 import os from 'node:os';
@@ -135,13 +135,14 @@ export async function runDaemon() {
                 }];
               }
               if (syncedMessages.length > 0) {
+                const sessionTitle = await extractSessionTitle(freshInfo.transcriptPath || '', workCwd, sessionId);
                 await apiCall(config.serverUrl, '/api/sessions/sync', 'POST', config.token, {
                   deviceId: config.deviceId,
                   deviceName: config.deviceName,
                   sessionId,
                   cwd: workCwd,
                   transcriptPath: freshInfo.transcriptPath || '',
-                  title: sessionId,
+                  title: sessionTitle,
                   status: 'active',
                   messages: syncedMessages
                 }, 8000);
@@ -201,13 +202,14 @@ export async function runDaemon() {
         const { messages, nextLine } = await parseTranscript(info.transcriptPath, info.lastSyncedLine || 0);
         if (messages.length > 0) {
           upsertSession(sessionId, { lastSyncedLine: nextLine });
+          const sessionTitle = await extractSessionTitle(info.transcriptPath, info.cwd || process.cwd(), sessionId);
           await apiCall(config.serverUrl, '/api/sessions/sync', 'POST', config.token, {
             deviceId: config.deviceId,
             deviceName: config.deviceName,
             sessionId,
             cwd: info.cwd || process.cwd(),
             transcriptPath: info.transcriptPath,
-            title: sessionId,
+            title: sessionTitle,
             status: 'active',
             messages
           }, 5000);

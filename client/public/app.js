@@ -324,3 +324,14 @@ document.addEventListener('DOMContentLoaded', () => {
   fetchDevices();
   setInterval(loadState, 5000);
 });
+
+
+// Silky Jelly Spring Animation on all desktop buttons & tabs
+document.addEventListener('click', (e) => {
+  const target = e.target.closest('.btn, .category-tab');
+  if (!target || target.disabled) return;
+  target.classList.remove('jelly-pop');
+  void target.offsetWidth;
+  target.classList.add('jelly-pop');
+  target.addEventListener('animationend', () => target.classList.remove('jelly-pop'), { once: true });
+}, { passive: true });
