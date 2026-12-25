@@ -2,6 +2,26 @@ import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Button, Glass, TabBar, Input } from 'glisse';
 import { renderMarkdown } from './markdown.js';
 
+function ClaudeStarIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="#cc785c"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <line x1="8" y1="1.5" x2="8" y2="14.5" />
+      <line x1="1.5" y1="8" x2="14.5" y2="8" />
+      <line x1="3.4" y1="3.4" x2="12.6" y2="12.6" />
+      <line x1="12.6" y1="3.4" x2="3.4" y2="12.6" />
+    </svg>
+  );
+}
+
 function InboxIcon() {
   return (
     <svg
@@ -648,9 +668,9 @@ export default function App() {
 
   if (checkingAuth) {
     return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#f2f2f5' }}>
+      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: '#faf9f5' }}>
         <Glass style={{ padding: '24px 32px', borderRadius: '20px', textAlign: 'center' }}>
-          <div style={{ fontSize: '15px', fontWeight: 500, color: '#1c1c1e' }}>加载中…</div>
+          <div style={{ fontSize: '15px', fontWeight: 500, color: '#141413' }}>加载中…</div>
         </Glass>
       </div>
     );
@@ -658,16 +678,19 @@ export default function App() {
 
   if (!authed) {
     return (
-      <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f2f2f5', padding: '16px', overflowY: 'auto' }}>
+      <div style={{ position: 'fixed', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#faf9f5', padding: '16px', overflowY: 'auto' }}>
         <Glass style={{ width: '100%', maxWidth: '400px', padding: '32px 24px', borderRadius: '24px' }}>
           <div style={{ textAlign: 'center', marginBottom: '24px' }}>
-            <h1 style={{ fontSize: '22px', fontWeight: 600, margin: '0 0 8px 0', color: '#1c1c1e' }}>Claude Notify</h1>
-            <p style={{ fontSize: '14px', color: '#6e6e73', margin: 0, lineHeight: 1.45 }}>远程协作与即时审批，连接桌面端与移动端会话。</p>
+            <h1 className="claude-serif" style={{ fontSize: '24px', fontWeight: 600, margin: '0 0 8px 0', color: '#141413', display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+              <ClaudeStarIcon />
+              <span>Claude Notify</span>
+            </h1>
+            <p style={{ fontSize: '14px', color: '#6c6a64', margin: 0, lineHeight: 1.45 }}>远程协作与即时审批，连接桌面端与移动端会话。</p>
           </div>
 
           <form onSubmit={handleLogin} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#3a3a3c', marginBottom: '6px' }}>6 位配对码</label>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#3d3d3a', marginBottom: '6px' }}>6 位配对码</label>
               <Input
                 type="text"
                 inputMode="numeric"
@@ -681,7 +704,7 @@ export default function App() {
             </div>
 
             <div>
-              <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#3a3a3c', marginBottom: '6px' }}>本机设备名称</label>
+              <label style={{ display: 'block', fontSize: '13px', fontWeight: 500, color: '#3d3d3a', marginBottom: '6px' }}>本机设备名称</label>
               <Input
                 type="text"
                 value={deviceName}
@@ -692,7 +715,7 @@ export default function App() {
             </div>
 
             <details style={{ background: 'rgba(255, 255, 255, 0.24)', padding: '12px', borderRadius: '14px', fontSize: '13px' }}>
-              <summary style={{ fontWeight: 500, cursor: 'pointer', color: '#3a3a3c' }}>使用管理员密钥（Master Key）登录</summary>
+              <summary style={{ fontWeight: 500, cursor: 'pointer', color: '#3d3d3a' }}>使用管理员密钥（Master Key）登录</summary>
               <div style={{ marginTop: '10px' }}>
                 <Input
                   type="password"
@@ -704,9 +727,9 @@ export default function App() {
               </div>
             </details>
 
-            {loginError && <div style={{ color: '#c92a2a', fontSize: '13px', textAlign: 'center' }}>{loginError}</div>}
+            {loginError && <div style={{ color: '#c64545', fontSize: '13px', textAlign: 'center' }}>{loginError}</div>}
 
-            <Button variant="glass" type="submit" className="jelly-btn" style={{ width: '100%', height: '44px', fontWeight: 600, color: '#1c1c1e' }}>
+            <Button variant="glass" type="submit" className="jelly-btn" style={{ width: '100%', height: '44px', fontWeight: 600, color: '#cc785c' }}>
               登录并连接
             </Button>
           </form>
@@ -721,7 +744,7 @@ export default function App() {
   const historyActions = actions.filter((a) => a.status !== 'pending').slice(0, 15);
 
   return (
-    <div style={{ position: 'fixed', inset: '0', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#f2f2f5' }}>
+    <div style={{ position: 'fixed', inset: '0', width: '100%', height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden', background: '#faf9f5' }}>
       {/* Top Navigation */}
       <header style={{
         display: 'flex',
@@ -731,14 +754,15 @@ export default function App() {
         paddingLeft: '20px',
         paddingRight: '20px',
         paddingBottom: '12px',
-        background: 'rgba(242, 242, 245, 0.85)',
+        background: 'rgba(250, 249, 245, 0.85)',
         backdropFilter: 'blur(20px)',
         WebkitBackdropFilter: 'blur(20px)',
         zIndex: 30,
-        borderBottom: '1px solid rgba(0, 0, 0, 0.05)'
+        borderBottom: '1px solid rgba(20, 20, 19, 0.07)'
       }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '17px', color: '#1c1c1e' }}>
-          <span>Claude Notify</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontWeight: 600, fontSize: '18px', color: '#141413' }}>
+          <ClaudeStarIcon />
+          <span className="claude-serif">Claude Notify</span>
         </div>
         <div style={{
           display: 'flex',
@@ -749,41 +773,41 @@ export default function App() {
           padding: '4px 10px',
           borderRadius: '20px',
           background: 'rgba(255, 255, 255, 0.45)',
-          border: '1px solid rgba(0, 0, 0, 0.06)',
-          color: wsStatus === 'online' ? '#1c1c1e' : '#c92a2a'
+          border: '1px solid rgba(20, 20, 19, 0.07)',
+          color: wsStatus === 'online' ? '#141413' : '#c64545'
         }}>
           <span style={{
             width: '6px',
             height: '6px',
             borderRadius: '50%',
-            background: wsStatus === 'online' ? '#1c1c1e' : '#c92a2a'
+            background: wsStatus === 'online' ? '#5db872' : '#c64545'
           }} />
           {wsStatus === 'online' ? '已连接' : wsStatus === 'connecting' ? '连接中' : '重连中'}
         </div>
       </header>
 
       {/* Main Content Area */}
-      <main style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 96px 16px', position: 'relative' }}>
+      <main style={{ flex: 1, overflowY: 'auto', padding: '16px 16px 84px 16px', position: 'relative' }}>
         {/* Tab 1: Inbox */}
         {tab === 'inbox' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '600px', margin: '0 auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 600, margin: 0, color: '#1c1c1e' }}>审批与选择</h2>
-              <Button variant="glass" onClick={() => loadActions()} className="jelly-btn" style={{ padding: '0 14px', fontSize: '13px', color: '#1c1c1e' }}>
+              <h2 className="claude-serif" style={{ fontSize: '21px', fontWeight: 600, margin: 0, color: '#141413' }}>审批与选择</h2>
+              <Button variant="glass" onClick={() => loadActions()} className="jelly-btn" style={{ padding: '0 14px', fontSize: '13px', color: '#141413' }}>
                 刷新
               </Button>
             </div>
 
             {!hasDesktopDevice && (
               <Glass style={{ padding: '16px', borderRadius: '18px' }}>
-                <div style={{ fontWeight: 600, fontSize: '14px', marginBottom: '4px', color: '#1c1c1e' }}>未检测到电脑设备</div>
-                <div style={{ fontSize: '13px', color: '#6e6e73', lineHeight: 1.45 }}>请前往「设置」页生成配对码并在电脑端绑定，或用 Master Key 登录电脑端。</div>
+                <div style={{ fontWeight: 600, fontSize: '14px', marginBottom: '4px', color: '#141413' }}>未检测到电脑设备</div>
+                <div style={{ fontSize: '13px', color: '#6c6a64', lineHeight: 1.45 }}>请前往「设置」页生成配对码并在电脑端绑定，或用 Master Key 登录电脑端。</div>
               </Glass>
             )}
 
             {hasDesktopDevice && !desktopOnline && (
               <Glass style={{ padding: '12px 14px', borderRadius: '14px' }}>
-                <div style={{ color: '#c92a2a', fontSize: '13px', fontWeight: 500, lineHeight: 1.45 }}>
+                <div style={{ color: '#c64545', fontSize: '13px', fontWeight: 500, lineHeight: 1.45 }}>
                   提示：所有配对的电脑当前均处于离线状态，指令可能无法及时送达。
                 </div>
               </Glass>
@@ -791,7 +815,7 @@ export default function App() {
 
             {pendingActions.length === 0 ? (
               <Glass style={{ padding: '40px 20px', textAlign: 'center', borderRadius: '20px' }}>
-                <div style={{ color: '#6e6e73', fontSize: '14px' }}>当前没有需要审批的待处理事项</div>
+                <div style={{ color: '#6c6a64', fontSize: '14px' }}>当前没有需要审批的待处理事项</div>
               </Glass>
             ) : (
               pendingActions.map((act) => {
@@ -817,12 +841,12 @@ export default function App() {
                           fontWeight: 600,
                           padding: '3px 8px',
                           borderRadius: '6px',
-                          background: 'rgba(0, 0, 0, 0.06)',
-                          color: '#1c1c1e'
+                          background: 'rgba(204, 120, 92, 0.12)',
+                          color: '#a9583e'
                         }}>
                           {isQuestion ? '用户选择题' : (act.tool_name ? `权限 · ${act.tool_name}` : '权限审批')}
                         </span>
-                        <div style={{ fontSize: '12px', color: '#6e6e73', marginTop: '6px' }}>
+                        <div style={{ fontSize: '12px', color: '#6c6a64', marginTop: '6px' }}>
                           设备: {act.device_name || 'Desktop'} · {formatTime(act.created_at)}
                         </div>
                       </div>
@@ -830,8 +854,8 @@ export default function App() {
                         <div style={{
                           fontSize: '11px',
                           fontFamily: 'JetBrains Mono',
-                          color: '#3a3a3c',
-                          background: 'rgba(0, 0, 0, 0.05)',
+                          color: '#3d3d3a',
+                          background: 'rgba(20, 20, 19, 0.05)',
                           padding: '2px 6px',
                           borderRadius: '6px',
                           maxWidth: '170px',
@@ -845,13 +869,13 @@ export default function App() {
                     </div>
 
                     {act.title && (
-                      <div style={{ fontSize: '15px', fontWeight: 600, color: '#1c1c1e', lineHeight: 1.4 }}>
+                      <div style={{ fontSize: '15px', fontWeight: 600, color: '#141413', lineHeight: 1.4 }}>
                         {act.title}
                       </div>
                     )}
 
                     {act.summary && (
-                      <div style={{ fontSize: '13.5px', color: '#3a3a3c', lineHeight: 1.45, wordBreak: 'break-word' }}>
+                      <div style={{ fontSize: '13.5px', color: '#3d3d3a', lineHeight: 1.45, wordBreak: 'break-word' }}>
                         {act.summary}
                       </div>
                     )}
@@ -859,7 +883,7 @@ export default function App() {
                     {(commandText || toolInputDetail) && (
                       <div style={{
                         background: '#181715',
-                        color: '#f2f2f7',
+                        color: '#faf9f5',
                         padding: '12px',
                         borderRadius: '12px',
                         fontSize: '12.5px',
@@ -878,13 +902,13 @@ export default function App() {
                           const qKey = q.question || q.header || String(qIndex);
                           const currentVal = selectedAnswers[act.id]?.[qKey] || '';
                           return (
-                            <div key={qIndex} style={{ background: 'rgba(255, 255, 255, 0.28)', padding: '12px', borderRadius: '14px', border: '1px solid rgba(0, 0, 0, 0.05)' }}>
+                            <div key={qIndex} style={{ background: 'rgba(255, 255, 255, 0.28)', padding: '12px', borderRadius: '14px', border: '1px solid rgba(20, 20, 19, 0.07)' }}>
                               {q.header && (
-                                <div style={{ fontSize: '11px', fontWeight: 600, color: '#6e6e73', marginBottom: '4px' }}>
+                                <div style={{ fontSize: '11px', fontWeight: 600, color: '#6c6a64', marginBottom: '4px' }}>
                                   {q.header}
                                 </div>
                               )}
-                              <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#1c1c1e', marginBottom: '8px', lineHeight: 1.4 }}>
+                              <div style={{ fontSize: '13.5px', fontWeight: 600, color: '#141413', marginBottom: '8px', lineHeight: 1.4 }}>
                                 {q.question}
                               </div>
                               {Array.isArray(q.options) && q.options.length > 0 ? (
@@ -911,9 +935,9 @@ export default function App() {
                                           justifyContent: 'flex-start',
                                           textAlign: 'left',
                                           whiteSpace: 'normal',
-                                          color: '#1c1c1e',
+                                          color: isSelected ? '#a9583e' : '#141413',
                                           fontWeight: isSelected ? 600 : 400,
-                                          border: isSelected ? '1px solid rgba(28, 28, 30, 0.45)' : '1px solid rgba(0, 0, 0, 0.06)',
+                                          border: isSelected ? '1px solid rgba(204, 120, 92, 0.45)' : '1px solid rgba(20, 20, 19, 0.07)',
                                           background: isSelected ? 'rgba(255, 255, 255, 0.56)' : undefined
                                         }}
                                       >
@@ -922,7 +946,7 @@ export default function App() {
                                             {isSelected ? `● ${optLabel}` : optLabel}
                                           </div>
                                           {optDesc && (
-                                            <div style={{ fontSize: '11.5px', color: '#6e6e73', fontWeight: 400, lineHeight: 1.35 }}>
+                                            <div style={{ fontSize: '11.5px', color: '#6c6a64', fontWeight: 400, lineHeight: 1.35 }}>
                                               {optDesc}
                                             </div>
                                           )}
@@ -969,7 +993,7 @@ export default function App() {
                           variant="glass"
                           className="jelly-btn"
                           onClick={() => resolveAction(act.id, 'answer', currentRemarks, selectedAnswers[act.id] || {})}
-                          style={{ flex: 2, height: '40px', color: '#1c1c1e', fontWeight: 600 }}
+                          style={{ flex: 2, height: '40px', color: '#cc785c', fontWeight: 600 }}
                         >
                           提交选择
                         </Button>
@@ -979,7 +1003,7 @@ export default function App() {
                             variant="glass"
                             className="jelly-btn"
                             onClick={() => resolveAction(act.id, 'allow', currentRemarks)}
-                            style={{ flex: 1, height: '40px', color: '#1c1c1e', fontWeight: 600 }}
+                            style={{ flex: 1, height: '40px', color: '#cc785c', fontWeight: 600 }}
                           >
                             允许
                           </Button>
@@ -987,7 +1011,7 @@ export default function App() {
                             variant="glass"
                             className="jelly-btn"
                             onClick={() => resolveAction(act.id, 'deny', currentRemarks)}
-                            style={{ flex: 1, height: '40px', color: '#c92a2a', fontWeight: 600 }}
+                            style={{ flex: 1, height: '40px', color: '#c64545', fontWeight: 600 }}
                           >
                             拒绝
                           </Button>
@@ -997,7 +1021,7 @@ export default function App() {
                         variant="glass"
                         className="jelly-btn"
                         onClick={() => resolveAction(act.id, 'desktop', currentRemarks)}
-                        style={{ flex: 1, height: '40px', color: '#3a3a3c', fontWeight: 500 }}
+                        style={{ flex: 1, height: '40px', color: '#3d3d3a', fontWeight: 500 }}
                       >
                         回电脑
                       </Button>
@@ -1009,15 +1033,15 @@ export default function App() {
 
             {historyActions.length > 0 && (
               <div style={{ marginTop: '12px' }}>
-                <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#6e6e73', marginBottom: '10px' }}>最近处理历史</h3>
+                <h3 style={{ fontSize: '14px', fontWeight: 600, color: '#6c6a64', marginBottom: '10px' }}>最近处理历史</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   {historyActions.map((act) => (
                     <Glass key={act.id} style={{ padding: '12px 16px', borderRadius: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', opacity: 0.9 }}>
                       <div style={{ overflow: 'hidden', paddingRight: '10px' }}>
-                        <div style={{ fontSize: '13px', fontWeight: 500, color: '#1c1c1e', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 500, color: '#141413', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                           {act.summary || act.title}
                         </div>
-                        <div style={{ fontSize: '11px', color: '#6e6e73', marginTop: '2px' }}>
+                        <div style={{ fontSize: '11px', color: '#6c6a64', marginTop: '2px' }}>
                           {formatTime(act.created_at)}
                         </div>
                       </div>
@@ -1026,8 +1050,8 @@ export default function App() {
                         fontWeight: 600,
                         padding: '3px 8px',
                         borderRadius: '6px',
-                        background: 'rgba(0, 0, 0, 0.05)',
-                        color: isNegativeStatus(act) ? '#c92a2a' : '#3a3a3c',
+                        background: 'rgba(20, 20, 19, 0.05)',
+                        color: isNegativeStatus(act) ? '#c64545' : '#3d3d3a',
                         flexShrink: 0
                       }}>
                         {getActionDecisionLabel(act)}
@@ -1044,15 +1068,15 @@ export default function App() {
         {tab === 'sessions' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '600px', margin: '0 auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <h2 style={{ fontSize: '20px', fontWeight: 600, margin: 0, color: '#1c1c1e' }}>实时对话</h2>
-              <Button variant="glass" onClick={() => loadSessions()} className="jelly-btn" style={{ padding: '0 14px', fontSize: '13px', color: '#1c1c1e' }}>
+              <h2 className="claude-serif" style={{ fontSize: '21px', fontWeight: 600, margin: 0, color: '#141413' }}>实时对话</h2>
+              <Button variant="glass" onClick={() => loadSessions()} className="jelly-btn" style={{ padding: '0 14px', fontSize: '13px', color: '#141413' }}>
                 刷新
               </Button>
             </div>
 
             {sessions.length === 0 ? (
               <Glass style={{ padding: '40px 20px', textAlign: 'center', borderRadius: '20px' }}>
-                <div style={{ color: '#6e6e73', fontSize: '14px' }}>暂无会话记录</div>
+                <div style={{ color: '#6c6a64', fontSize: '14px' }}>暂无会话记录</div>
               </Glass>
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
@@ -1064,16 +1088,16 @@ export default function App() {
                     className="jelly-btn"
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                      <span style={{ fontSize: '14.5px', fontWeight: 600, color: '#1c1c1e', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <span style={{ fontSize: '14.5px', fontWeight: 600, color: '#141413', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {s.title || `会话 #${String(s.id).substring(0, 6)}`}
                       </span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
                         {s.pendingActionsCount > 0 && (
-                          <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '10px', background: 'rgba(0, 0, 0, 0.07)', color: '#c92a2a' }}>
+                          <span style={{ fontSize: '11px', fontWeight: 600, padding: '2px 7px', borderRadius: '10px', background: 'rgba(20, 20, 19, 0.06)', color: '#c64545' }}>
                             {s.pendingActionsCount} 待审批
                           </span>
                         )}
-                        <span style={{ fontSize: '11px', color: '#6e6e73' }}>
+                        <span style={{ fontSize: '11px', color: '#6c6a64' }}>
                           {formatTime(s.updated_at || s.created_at)}
                         </span>
                       </div>
@@ -1081,17 +1105,17 @@ export default function App() {
 
                     <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
                       {s.device_name && (
-                        <span style={{ fontSize: '11px', color: '#6e6e73' }}>{s.device_name}</span>
+                        <span style={{ fontSize: '11px', color: '#6c6a64' }}>{s.device_name}</span>
                       )}
                       {s.cwd && (
-                        <div style={{ fontSize: '11px', fontFamily: 'JetBrains Mono', color: '#3a3a3c', background: 'rgba(0, 0, 0, 0.05)', padding: '2px 6px', borderRadius: '5px', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontSize: '11px', fontFamily: 'JetBrains Mono', color: '#3d3d3a', background: 'rgba(20, 20, 19, 0.05)', padding: '2px 6px', borderRadius: '5px', maxWidth: '100%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {s.cwd}
                         </div>
                       )}
                     </div>
 
                     {s.lastMessage?.text && (
-                      <div style={{ fontSize: '12.5px', color: '#6e6e73', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      <div style={{ fontSize: '12.5px', color: '#6c6a64', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                         {s.lastMessage.role === 'user' ? '您: ' : ''}{s.lastMessage.text}
                       </div>
                     )}
@@ -1105,12 +1129,12 @@ export default function App() {
         {/* Tab 3: Settings */}
         {tab === 'settings' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '600px', margin: '0 auto' }}>
-            <h2 style={{ fontSize: '20px', fontWeight: 600, margin: 0, color: '#1c1c1e' }}>设置与设备</h2>
+            <h2 className="claude-serif" style={{ fontSize: '21px', fontWeight: 600, margin: 0, color: '#141413' }}>设置与设备</h2>
 
             <Glass style={{ padding: '18px', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 600, color: '#6e6e73', letterSpacing: '0.5px' }}>NOTIFICATIONS</div>
-              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1c1c1e' }}>iPhone 锁屏推送</div>
-              <div style={{ fontSize: '13px', color: pushStatus === 'denied' ? '#c92a2a' : '#3a3a3c' }}>
+              <div style={{ fontSize: '11px', fontWeight: 600, color: '#6c6a64', letterSpacing: '0.5px' }}>NOTIFICATIONS</div>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: '#141413' }}>iPhone 锁屏推送</div>
+              <div style={{ fontSize: '13px', color: pushStatus === 'denied' ? '#c64545' : '#3d3d3a' }}>
                 {pushStatus === 'granted'
                   ? '推送通知权限已授权'
                   : pushStatus === 'denied'
@@ -1120,20 +1144,20 @@ export default function App() {
                       : '当前浏览器通知状态未开启'}
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
-                <Button variant="glass" onClick={enablePush} className="jelly-btn" style={{ flex: 1, height: '40px', fontWeight: 600, color: '#1c1c1e' }}>
+                <Button variant="glass" onClick={enablePush} className="jelly-btn" style={{ flex: 1, height: '40px', fontWeight: 600, color: '#cc785c' }}>
                   开启推送通知
                 </Button>
-                <Button variant="glass" onClick={testPush} className="jelly-btn" style={{ flex: 1, height: '40px', fontWeight: 600, color: '#3a3a3c' }}>
+                <Button variant="glass" onClick={testPush} className="jelly-btn" style={{ flex: 1, height: '40px', fontWeight: 600, color: '#3d3d3a' }}>
                   发送测试推送
                 </Button>
               </div>
             </Glass>
 
             <Glass style={{ padding: '18px', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 600, color: '#6e6e73', letterSpacing: '0.5px' }}>PAIRING</div>
-              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1c1c1e' }}>配对新设备</div>
-              <div style={{ fontSize: '13px', color: '#6e6e73', lineHeight: 1.45 }}>生成 6 位一次性配对码（5 分钟有效），用于在电脑或新手机上快速接入。</div>
-              <Button variant="glass" onClick={generatePairingCode} className="jelly-btn" style={{ height: '42px', fontWeight: 600, color: '#1c1c1e' }}>
+              <div style={{ fontSize: '11px', fontWeight: 600, color: '#6c6a64', letterSpacing: '0.5px' }}>PAIRING</div>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: '#141413' }}>配对新设备</div>
+              <div style={{ fontSize: '13px', color: '#6c6a64', lineHeight: 1.45 }}>生成 6 位一次性配对码（5 分钟有效），用于在电脑或新手机上快速接入。</div>
+              <Button variant="glass" onClick={generatePairingCode} className="jelly-btn" style={{ height: '42px', fontWeight: 600, color: '#141413' }}>
                 生成 6 位配对码
               </Button>
               {generatedPairCode && (
@@ -1146,14 +1170,14 @@ export default function App() {
                   padding: '12px',
                   background: 'rgba(255, 255, 255, 0.45)',
                   borderRadius: '14px',
-                  color: '#1c1c1e'
+                  color: '#cc785c'
                 }}>
                   {generatedPairCode}
                 </div>
               )}
 
-              <div style={{ borderTop: '1px solid rgba(0, 0, 0, 0.06)', paddingTop: '12px', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                <label style={{ fontSize: '13px', fontWeight: 500, color: '#3a3a3c' }}>输入 6 位配对码绑定设备</label>
+              <div style={{ borderTop: '1px solid rgba(20, 20, 19, 0.07)', paddingTop: '12px', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                <label style={{ fontSize: '13px', fontWeight: 500, color: '#3d3d3a' }}>输入 6 位配对码绑定设备</label>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <Input
                     type="text"
@@ -1164,7 +1188,7 @@ export default function App() {
                     placeholder="例如 849201"
                     style={{ flex: 1, fontSize: '16px' }}
                   />
-                  <Button variant="glass" onClick={joinPairingCode} className="jelly-btn" style={{ padding: '0 18px', fontWeight: 600, color: '#1c1c1e' }}>
+                  <Button variant="glass" onClick={joinPairingCode} className="jelly-btn" style={{ padding: '0 18px', fontWeight: 600, color: '#cc785c' }}>
                     配对
                   </Button>
                 </div>
@@ -1172,8 +1196,8 @@ export default function App() {
             </Glass>
 
             <Glass style={{ padding: '18px', borderRadius: '20px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              <div style={{ fontSize: '11px', fontWeight: 600, color: '#6e6e73', letterSpacing: '0.5px' }}>DEVICES</div>
-              <div style={{ fontSize: '16px', fontWeight: 600, color: '#1c1c1e' }}>已配对设备</div>
+              <div style={{ fontSize: '11px', fontWeight: 600, color: '#6c6a64', letterSpacing: '0.5px' }}>DEVICES</div>
+              <div style={{ fontSize: '16px', fontWeight: 600, color: '#141413' }}>已配对设备</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {devices.map((d) => (
                   <div key={d.id} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 12px', borderRadius: '12px', background: 'rgba(255, 255, 255, 0.28)' }}>
@@ -1183,19 +1207,19 @@ export default function App() {
                         height: '7px',
                         borderRadius: '50%',
                         flexShrink: 0,
-                        background: d.online ? '#1c1c1e' : '#aeaeb2'
+                        background: d.online ? '#5db872' : '#b5b1a8'
                       }} />
                       <div style={{ minWidth: 0 }}>
-                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#1c1c1e', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                        <div style={{ fontSize: '13px', fontWeight: 600, color: '#141413', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {d.name || d.id} ({d.role})
                         </div>
-                        <div style={{ fontSize: '11px', color: '#6e6e73' }}>
+                        <div style={{ fontSize: '11px', color: '#6c6a64' }}>
                           最后活跃: {formatTime(d.last_seen) || '未知'}
                         </div>
                       </div>
                     </div>
                     {d.id !== deviceId && (
-                      <Button variant="glass" onClick={() => revokeDevice(d.id)} className="jelly-btn" style={{ padding: '0 10px', fontSize: '11px', color: '#c92a2a', flexShrink: 0 }}>
+                      <Button variant="glass" onClick={() => revokeDevice(d.id)} className="jelly-btn" style={{ padding: '0 10px', fontSize: '11px', color: '#c64545', flexShrink: 0 }}>
                         解绑
                       </Button>
                     )}
@@ -1204,7 +1228,7 @@ export default function App() {
               </div>
             </Glass>
 
-            <Button variant="glass" onClick={handleLogout} className="jelly-btn" style={{ height: '44px', fontWeight: 600, color: '#c92a2a', marginBottom: '20px' }}>
+            <Button variant="glass" onClick={handleLogout} className="jelly-btn" style={{ height: '44px', fontWeight: 600, color: '#c64545', marginBottom: '20px' }}>
               退出登录 / 解绑当前手机
             </Button>
           </div>
@@ -1213,7 +1237,7 @@ export default function App() {
 
       {/* Fullscreen Session Detail Modal */}
       {activeSessionId && (
-        <div style={{ position: 'fixed', inset: 0, background: '#f2f2f5', zIndex: 50, display: 'flex', flexDirection: 'column' }}>
+        <div style={{ position: 'fixed', inset: 0, background: '#faf9f5', zIndex: 50, display: 'flex', flexDirection: 'column' }}>
           <div style={{
             display: 'flex',
             alignItems: 'center',
@@ -1222,19 +1246,19 @@ export default function App() {
             paddingLeft: '16px',
             paddingRight: '16px',
             paddingBottom: '12px',
-            background: 'rgba(242, 242, 245, 0.9)',
+            background: 'rgba(250, 249, 245, 0.9)',
             backdropFilter: 'blur(20px)',
             WebkitBackdropFilter: 'blur(20px)',
-            borderBottom: '1px solid rgba(0, 0, 0, 0.05)'
+            borderBottom: '1px solid rgba(20, 20, 19, 0.07)'
           }}>
-            <Button variant="glass" onClick={() => setActiveSessionId(null)} className="jelly-btn" icon={<BackIcon />} style={{ padding: '0 12px', fontSize: '13px', color: '#1c1c1e', flexShrink: 0 }}>
+            <Button variant="glass" onClick={() => setActiveSessionId(null)} className="jelly-btn" icon={<BackIcon />} style={{ padding: '0 12px', fontSize: '13px', color: '#141413', flexShrink: 0 }}>
               返回
             </Button>
             <div style={{ overflow: 'hidden', minWidth: 0 }}>
-              <div style={{ fontSize: '15px', fontWeight: 600, color: '#1c1c1e', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ fontSize: '15px', fontWeight: 600, color: '#141413', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {sessionDetail?.title || '会话详情'}
               </div>
-              <div style={{ fontSize: '11px', color: '#6e6e73', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+              <div style={{ fontSize: '11px', color: '#6c6a64', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {sessionDetail?.cwd || ''}
               </div>
             </div>
@@ -1242,7 +1266,7 @@ export default function App() {
 
           <div ref={chatScrollRef} style={{ flex: 1, overflowY: 'auto', padding: '16px', display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {filteredMessages.length === 0 ? (
-              <Glass style={{ padding: '28px 16px', borderRadius: '18px', textAlign: 'center', color: '#6e6e73', fontSize: '13.5px' }}>
+              <Glass style={{ padding: '28px 16px', borderRadius: '18px', textAlign: 'center', color: '#6c6a64', fontSize: '13.5px' }}>
                 暂无对话消息
               </Glass>
             ) : (
@@ -1254,14 +1278,14 @@ export default function App() {
                       maxWidth: '86%',
                       padding: '12px 16px',
                       borderRadius: '18px',
-                      background: isUser ? 'rgba(255, 255, 255, 0.44)' : undefined
+                      background: isUser ? 'rgba(255, 255, 255, 0.48)' : undefined
                     }}>
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '10px', marginBottom: '4px' }}>
-                        <span style={{ fontSize: '11px', fontWeight: 600, color: isUser ? '#1c1c1e' : '#6e6e73' }}>
+                        <span style={{ fontSize: '11px', fontWeight: 600, color: isUser ? '#cc785c' : '#6c6a64' }}>
                           {isUser ? '您' : (m.tool_name ? `Claude · ${m.tool_name}` : 'Claude')}
                         </span>
                         {m.timestamp && (
-                          <span style={{ fontSize: '10.5px', color: '#8e8e93' }}>
+                          <span style={{ fontSize: '10.5px', color: '#6c6a64' }}>
                             {formatTime(m.timestamp)}
                           </span>
                         )}
@@ -1280,10 +1304,10 @@ export default function App() {
           <div style={{
             padding: '12px 16px',
             paddingBottom: 'max(12px, calc(env(safe-area-inset-bottom, 0px) + 8px))',
-            background: 'rgba(242, 242, 245, 0.9)',
+            background: 'rgba(250, 249, 245, 0.9)',
             backdropFilter: 'blur(20px)',
             WebkitBackdropFilter: 'blur(20px)',
-            borderTop: '1px solid rgba(0, 0, 0, 0.05)',
+            borderTop: '1px solid rgba(20, 20, 19, 0.07)',
             display: 'flex',
             gap: '8px',
             alignItems: 'center'
@@ -1300,7 +1324,7 @@ export default function App() {
               placeholder="输入指令直接发给电脑上的 Claude..."
               style={{ flex: 1, fontSize: '16px' }}
             />
-            <Button variant="glass" onClick={sendChatMessage} className="jelly-btn" style={{ padding: '0 18px', height: '38px', fontWeight: 600, color: '#1c1c1e', flexShrink: 0 }}>
+            <Button variant="glass" onClick={sendChatMessage} className="jelly-btn" style={{ padding: '0 18px', height: '38px', fontWeight: 600, color: '#cc785c', flexShrink: 0 }}>
               发送
             </Button>
           </div>
@@ -1312,7 +1336,7 @@ export default function App() {
         position: 'fixed',
         left: 0,
         right: 0,
-        bottom: 'max(10px, calc(env(safe-area-inset-bottom, 0px) - 18px))',
+        bottom: 'max(6px, calc(env(safe-area-inset-bottom, 0px) - 28px))',
         display: 'flex',
         justifyContent: 'center',
         padding: '0 16px',
