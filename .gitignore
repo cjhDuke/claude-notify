@@ -7,3 +7,6 @@ node_modules/
 server/data/
 .DS_Store
 Thumbs.db
+
+test-data*/
+server/test-data*/
