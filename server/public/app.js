@@ -549,18 +549,41 @@ window.openSessionDetail = async function(sessionId) {
     sessionDetailSub.textContent = data.session.cwd;
 
     let chatHtml = '';
+    const seenUserTexts = new Map();
     for (const m of data.messages) {
-      const rawText = m.text || '';
-      const isInternalSystem = m.role === 'user' && /^\s*<(task-notification|system-reminder|local-command-stdout|command-name|command-message)/i.test(rawText);
+      const rawText = (m.text || '').trim();
+      if (!rawText && !m.tool_name) {
+        continue;
+      }
+
+      // Collapse Claude Code internal XML notifications & injected skill/reference docs
+      const isInternalSystem = m.role === 'user' && (
+        /^<(task-notification|system-reminder|local-command-stdout|command-name|command-message)/i.test(rawText) ||
+        /^#?\s*Workflow authoring reference/i.test(rawText) ||
+        /^Base directory for this skill:/i.test(rawText) ||
+        rawText.startsWith('[Tool Result:')
+      );
 
       if (isInternalSystem) {
         const summaryMatch = rawText.match(/<summary>([\s\S]*?)<\/summary>/i);
-        const brief = summaryMatch ? summaryMatch[1].trim() : rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+        const brief = summaryMatch
+          ? summaryMatch[1].trim()
+          : rawText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
         chatHtml += `<details class="chat-system-notice">
-          <summary>系统事件 · ${escapeHtml(brief || '内部通知')}</summary>
-          <pre class="chat-system-pre">${escapeHtml(rawText.trim())}</pre>
+          <summary>系统事件 · ${escapeHtml(brief || '内部上下文')}</summary>
+          <pre class="chat-system-pre">${escapeHtml(rawText)}</pre>
         </details>`;
         continue;
+      }
+
+      // Deduplicate optimistic mobile prompt vs synced transcript user message
+      if (m.role === 'user') {
+        const tsNum = typeof m.timestamp === 'number' ? m.timestamp : Date.parse(m.timestamp || '') || 0;
+        const prevTs = seenUserTexts.get(rawText);
+        if (prevTs !== undefined && Math.abs(tsNum - prevTs) < 120000) {
+          continue;
+        }
+        seenUserTexts.set(rawText, tsNum);
       }
 
       let roleClass = 'assistant';

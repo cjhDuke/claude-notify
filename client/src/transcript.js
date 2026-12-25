@@ -52,25 +52,42 @@ export async function parseTranscript(transcriptPath, fromLine = 0) {
 
     try {
       const obj = JSON.parse(line);
-      // Claude transcript line structure: type, message: { role, content }, uuid, timestamp, etc.
+      // Skip Claude Code internal meta/skill injections and sidechain subagent logs
+      if (obj.isMeta || obj.isSidechain || obj.isCompactSummary) {
+        continue;
+      }
+
       if (obj.type === 'user' || obj.type === 'assistant') {
         const msg = obj.message || {};
         const role = msg.role || obj.type;
         const rawContent = msg.content || obj.content || '';
-        const text = truncate(extractTextFromContent(rawContent));
-        
+        const text = truncate(extractTextFromContent(rawContent)).trim();
+
+        // Skip empty/thinking-only entries that produce blank bubbles
+        if (!text) {
+          continue;
+        }
+
+        // Skip pure tool_result user wrappers so they don't look like user-typed messages
+        const isOnlyToolResult = Array.isArray(rawContent) && rawContent.length > 0 && rawContent.every(c => c.type === 'tool_result');
+        const resolvedRole = isOnlyToolResult ? 'tool' : (role === 'user' ? 'user' : role === 'assistant' ? 'assistant' : 'tool');
+
         let toolName = null;
         if (Array.isArray(rawContent)) {
           const toolUse = rawContent.find(c => c.type === 'tool_use');
           if (toolUse) toolName = toolUse.name;
         }
 
+        const parsedTs = typeof obj.timestamp === 'number'
+          ? obj.timestamp
+          : (obj.timestamp ? Date.parse(obj.timestamp) : Date.now());
+
         messages.push({
           id: obj.uuid || `msg-${currentLine}-${Date.now()}`,
-          role: role === 'user' ? 'user' : role === 'assistant' ? 'assistant' : 'tool',
+          role: resolvedRole,
           text,
           toolName,
-          timestamp: obj.timestamp || new Date().toISOString()
+          timestamp: Number.isFinite(parsedTs) ? parsedTs : Date.now()
         });
       }
     } catch (e) {
