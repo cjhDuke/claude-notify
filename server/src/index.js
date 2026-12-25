@@ -144,6 +144,17 @@ app.post('/api/push/test', requireAuth(db, dataDir), async (req, res) => {
   res.json({ ok: true, ...result });
 });
 
+function normalizeTimestamp(ts, fallback = Date.now()) {
+  if (typeof ts === 'number' && Number.isFinite(ts)) return ts;
+  if (typeof ts === 'string' && ts.trim()) {
+    const asNum = Number(ts);
+    if (Number.isFinite(asNum) && asNum > 1000000000000) return asNum;
+    const parsed = Date.parse(ts);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return fallback;
+}
+
 app.post('/api/sessions/sync', requireAuth(db, dataDir), (req, res) => {
   const { deviceId, deviceName, sessionId, cwd, transcriptPath, title, status, messages } = req.body;
   if (!sessionId) {
@@ -168,13 +179,24 @@ app.post('/api/sessions/sync', requireAuth(db, dataDir), (req, res) => {
   `).run(sessionId, devId, devName, cwd || '', transcriptPath || '', title || 'Claude Session', status || 'active', now, now);
 
   if (Array.isArray(messages)) {
+    const findDup = db.prepare(`
+      SELECT id FROM messages
+      WHERE session_id = ? AND role = ? AND text = ? AND ABS(CAST(timestamp AS INTEGER) - ?) < 180000
+      LIMIT 1
+    `);
     const insertMsg = db.prepare(`
       INSERT OR IGNORE INTO messages (id, session_id, role, text, tool_name, timestamp)
       VALUES (?, ?, ?, ?, ?, ?)
     `);
     for (const m of messages) {
+      const role = m.role || 'user';
+      const text = (m.text || '').trim();
+      if (!text && !m.toolName) continue;
+      const ts = normalizeTimestamp(m.timestamp, now);
+      const dup = findDup.get(sessionId, role, text, ts);
+      if (dup) continue;
       const msgId = m.id || crypto.randomUUID();
-      insertMsg.run(msgId, sessionId, m.role || 'user', m.text || '', m.toolName || null, m.timestamp || now);
+      insertMsg.run(msgId, sessionId, role, text, m.toolName || null, ts);
     }
   }
 
@@ -204,7 +226,7 @@ app.get('/api/sessions/:sessionId/messages', requireAuth(db, dataDir), (req, res
   if (!session) {
     return res.status(404).json({ error: 'Session not found' });
   }
-  const messages = db.prepare('SELECT * FROM messages WHERE session_id = ? ORDER BY timestamp ASC').all(sessionId);
+  const messages = db.prepare('SELECT * FROM messages WHERE session_id = ? ORDER BY CAST(timestamp AS INTEGER) ASC, rowid ASC').all(sessionId);
   res.json({ session, messages });
 });
 

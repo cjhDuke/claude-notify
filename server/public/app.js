@@ -548,9 +548,22 @@ window.openSessionDetail = async function(sessionId) {
     sessionDetailTitle.textContent = data.session.title || 'Claude Session';
     sessionDetailSub.textContent = data.session.cwd;
 
+    const parseTs = (v) => {
+      if (typeof v === 'number' && Number.isFinite(v)) return v;
+      if (typeof v === 'string') {
+        const n = Number(v);
+        if (Number.isFinite(n) && n > 1000000000000) return n;
+        const p = Date.parse(v);
+        if (Number.isFinite(p)) return p;
+      }
+      return 0;
+    };
+
+    const sortedMessages = [...(data.messages || [])].sort((a, b) => parseTs(a.timestamp) - parseTs(b.timestamp));
+
     let chatHtml = '';
-    const seenUserTexts = new Map();
-    for (const m of data.messages) {
+    const seenByRole = new Map();
+    for (const m of sortedMessages) {
       const rawText = (m.text || '').trim();
       if (!rawText && !m.tool_name) {
         continue;
@@ -576,14 +589,15 @@ window.openSessionDetail = async function(sessionId) {
         continue;
       }
 
-      // Deduplicate optimistic mobile prompt vs synced transcript user message
-      if (m.role === 'user') {
-        const tsNum = typeof m.timestamp === 'number' ? m.timestamp : Date.parse(m.timestamp || '') || 0;
-        const prevTs = seenUserTexts.get(rawText);
-        if (prevTs !== undefined && Math.abs(tsNum - prevTs) < 120000) {
+      // Deduplicate identical user or assistant messages within 3 minutes
+      if (m.role === 'user' || m.role === 'assistant') {
+        const tsNum = parseTs(m.timestamp);
+        const dedupKey = `${m.role}::${rawText}`;
+        const prevTs = seenByRole.get(dedupKey);
+        if (prevTs !== undefined && Math.abs(tsNum - prevTs) < 180000) {
           continue;
         }
-        seenUserTexts.set(rawText, tsNum);
+        seenByRole.set(dedupKey, tsNum);
       }
 
       let roleClass = 'assistant';

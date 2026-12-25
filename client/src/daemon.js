@@ -125,12 +125,12 @@ export async function runDaemon() {
                 upsertSession(sessionId, { lastSyncedLine: nextLine });
                 syncedMessages = messages;
               }
-              if (syncedMessages.length === 0 && (stdoutBuf.trim() || stderrBuf.trim())) {
+              if (syncedMessages.length === 0 && code !== 0 && (stderrBuf.trim() || stdoutBuf.trim())) {
                 syncedMessages = [{
-                  id: `resp-${Date.now()}`,
-                  role: code === 0 ? 'assistant' : 'tool',
-                  toolName: code === 0 ? null : `exit_${code}`,
-                  text: (stdoutBuf.trim() || stderrBuf.trim()).slice(0, 4000),
+                  id: `resp-err-${Date.now()}`,
+                  role: 'tool',
+                  toolName: `exit_${code}`,
+                  text: (stderrBuf.trim() || stdoutBuf.trim()).slice(0, 4000),
                   timestamp: Date.now()
                 }];
               }
