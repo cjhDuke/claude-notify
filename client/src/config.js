@@ -29,6 +29,7 @@ export function loadConfig() {
     deviceName: os.hostname(),
     timeoutSec: 300,
     desktopNotify: true,
+    keepTrayOnClose: true,
     claudeBin: 'claude',
     proxyUrl: ''
   };

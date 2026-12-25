@@ -35,6 +35,25 @@ document.addEventListener('DOMContentLoaded', () => {
   const cfgClaudeBin = document.getElementById('cfgClaudeBin');
   const cfgTimeoutSec = document.getElementById('cfgTimeoutSec');
   const cfgDesktopNotify = document.getElementById('cfgDesktopNotify');
+  const cfgKeepTrayOnClose = document.getElementById('cfgKeepTrayOnClose');
+  const footerNoticeText = document.getElementById('footerNoticeText');
+
+  let currentKeepTrayOnClose = true;
+  let settingsFormDirty = false;
+
+  function updateFooterNotice(keepTray) {
+    if (!footerNoticeText) return;
+    footerNoticeText.textContent = keepTray
+      ? '关闭此窗口后，Claude Notify 将继续在右下角系统托盘后台运行。'
+      : '关闭此窗口后，Claude Notify 将同时退出托盘与后台服务。';
+  }
+
+  settingsForm.addEventListener('input', () => {
+    settingsFormDirty = true;
+  });
+  settingsForm.addEventListener('change', () => {
+    settingsFormDirty = true;
+  });
 
   // Load state function
   async function loadState() {
@@ -68,13 +87,22 @@ document.addEventListener('DOMContentLoaded', () => {
       lblServerUrl.textContent = data.config.serverUrl || '未配置';
       lblSettingsPath.textContent = `配置文件路径: ${data.claudeSettingsPath}`;
 
-      // Populate settings form
-      cfgServerUrl.value = data.config.serverUrl || '';
-      cfgDeviceName.value = data.config.deviceName || '';
-      cfgProxyUrl.value = data.config.proxyUrl || '';
-      cfgClaudeBin.value = data.config.claudeBin || 'claude';
-      cfgTimeoutSec.value = data.config.timeoutSec || 300;
-      cfgDesktopNotify.checked = Boolean(data.config.desktopNotify);
+      const keepTray = data.config.keepTrayOnClose !== false;
+      currentKeepTrayOnClose = keepTray;
+      updateFooterNotice(keepTray);
+
+      // Populate settings form only when user is not actively editing
+      if (!settingsFormDirty) {
+        cfgServerUrl.value = data.config.serverUrl || '';
+        cfgDeviceName.value = data.config.deviceName || '';
+        cfgProxyUrl.value = data.config.proxyUrl || '';
+        cfgClaudeBin.value = data.config.claudeBin || 'claude';
+        cfgTimeoutSec.value = data.config.timeoutSec || 300;
+        cfgDesktopNotify.checked = Boolean(data.config.desktopNotify);
+        if (cfgKeepTrayOnClose) {
+          cfgKeepTrayOnClose.checked = keepTray;
+        }
+      }
 
       const joinServerInput = document.getElementById('joinServerUrl');
       if (joinServerInput && !joinServerInput.value && data.config.serverUrl) {
@@ -96,7 +124,8 @@ document.addEventListener('DOMContentLoaded', () => {
         proxyUrl: cfgProxyUrl.value.trim(),
         claudeBin: cfgClaudeBin.value.trim(),
         timeoutSec: parseInt(cfgTimeoutSec.value, 10) || 300,
-        desktopNotify: cfgDesktopNotify.checked
+        desktopNotify: cfgDesktopNotify.checked,
+        keepTrayOnClose: cfgKeepTrayOnClose ? cfgKeepTrayOnClose.checked : true
       };
 
       const res = await fetch('/local/api/config', {
@@ -106,6 +135,9 @@ document.addEventListener('DOMContentLoaded', () => {
       });
       const data = await res.json();
       if (data.ok) {
+        settingsFormDirty = false;
+        currentKeepTrayOnClose = payload.keepTrayOnClose;
+        updateFooterNotice(currentKeepTrayOnClose);
         alert('参数保存成功，已触发重新连接！');
         loadState();
       } else {
@@ -318,6 +350,13 @@ document.addEventListener('DOMContentLoaded', () => {
   function escapeHtml(str) {
     return str.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#039;');
   }
+
+  // Notify daemon when window closes if user chose not to keep tray running
+  window.addEventListener('pagehide', () => {
+    if (!currentKeepTrayOnClose && navigator.sendBeacon) {
+      navigator.sendBeacon('/local/api/window-closed', JSON.stringify({ reason: 'window-closed' }));
+    }
+  });
 
   // Initial load
   loadState();

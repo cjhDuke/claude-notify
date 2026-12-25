@@ -4,10 +4,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import http from 'node:http';
-import { spawn } from 'node:child_process';
+import { spawn, execFileSync } from 'node:child_process';
 import { parseTranscript } from '../src/transcript.js';
+import { loadConfig, saveConfig } from '../src/config.js';
 import { installHooks, uninstallHooks } from '../src/cli.js';
-import { buildClaudeLaunchUrl, cleanNotificationText, buildWindowsToastXml } from '../src/desktop-notify.js';
+import {
+  buildClaudeLaunchUrl,
+  buildFocusLaunchUrl,
+  cleanNotificationText,
+  buildWindowsToastXml
+} from '../src/desktop-notify.js';
 import {
   resolveSessionTitle,
   formatPermissionDetail,
@@ -223,6 +229,44 @@ test('buildClaudeLaunchUrl builds Claude Desktop deep links with fallback', () =
   assert.strictEqual(buildClaudeLaunchUrl(undefined), 'claude://');
 });
 
+test('buildFocusLaunchUrl builds claude-notify://focus URLs with validation and encoding', () => {
+  assert.strictEqual(buildFocusLaunchUrl(), 'claude-notify://focus');
+  assert.strictEqual(buildFocusLaunchUrl({}), 'claude-notify://focus');
+
+  const fullUrl = buildFocusLaunchUrl({
+    hwnd: 123456,
+    pid: '7890',
+    proc: 'Code',
+    cwd: 'C:\\Users\\张三\\我的项目 (dev)',
+    sessionId: 'sess-abc-123'
+  });
+  assert.ok(fullUrl.startsWith('claude-notify://focus?'));
+  const parsed = new URL(fullUrl);
+  assert.strictEqual(parsed.protocol, 'claude-notify:');
+  assert.strictEqual(parsed.hostname, 'focus');
+  assert.strictEqual(parsed.searchParams.get('hwnd'), '123456');
+  assert.strictEqual(parsed.searchParams.get('pid'), '7890');
+  assert.strictEqual(parsed.searchParams.get('proc'), 'Code');
+  assert.strictEqual(parsed.searchParams.get('cwd'), 'C:\\Users\\张三\\我的项目 (dev)');
+  assert.strictEqual(parsed.searchParams.get('session'), 'sess-abc-123');
+
+  const filteredUrl = buildFocusLaunchUrl({
+    hwnd: '0',
+    pid: -42,
+    proc: '   ',
+    cwd: '',
+    sessionId: 'default-session'
+  });
+  assert.strictEqual(filteredUrl, 'claude-notify://focus');
+
+  const invalidNumbersUrl = buildFocusLaunchUrl({
+    hwnd: 'abc',
+    pid: 12.5,
+    proc: 'Cursor'
+  });
+  assert.strictEqual(invalidNumbersUrl, 'claude-notify://focus?proc=Cursor');
+});
+
 test('cleanNotificationText strips Markdown and compresses whitespace cleanly', () => {
   const raw = '## 任务完成\n\n已修改 **desktop-notify.js** 中的 `showDesktopNotification`，详见 [文档](https://example.com)。\n\n\n```js\nconst ok = true;\n```\n> 补充说明';
   const cleaned = cleanNotificationText(raw, 180);
@@ -250,13 +294,18 @@ test('buildWindowsToastXml generates ToastGeneric XML with escaping and attribut
     }
   );
 
-  assert.ok(xml.includes('<toast activationType="protocol" launch="claude://claude.ai/code/sess-xyz">'));
+  const expectedLaunch = buildFocusLaunchUrl({
+    sessionId: 'sess-xyz',
+    cwd: 'C:\\Users\\Demo\\my-project'
+  });
+  assert.ok(expectedLaunch.startsWith('claude-notify://focus?'));
+  assert.ok(xml.includes(`<toast activationType="protocol" launch="${expectedLaunch.replace(/&/g, '&amp;')}">`));
   assert.ok(xml.includes('<binding template="ToastGeneric">'));
   assert.ok(xml.includes('<image placement="appLogoOverride" src="file:///'));
   assert.ok(xml.includes('icon-192.png"'));
   assert.ok(xml.includes('&lt;Bug&gt; &amp; &quot;Quote&quot;'));
   assert.ok(xml.includes('&apos;单引号&apos; &amp; &lt;标签&gt;'));
-  assert.ok(xml.includes('<text placement="attribution">my-project · 点击打开 Claude Desktop</text>'));
+  assert.ok(xml.includes('<text placement="attribution">my-project · 点击回到原窗口</text>'));
 
   const customLaunchXml = buildWindowsToastXml('Title', 'Body', {
     sessionId: 'sess-xyz',
@@ -265,6 +314,32 @@ test('buildWindowsToastXml generates ToastGeneric XML with escaping and attribut
   });
   assert.ok(customLaunchXml.includes('launch="claude://custom?a=1&amp;b=2"'));
   assert.ok(customLaunchXml.includes('<text placement="attribution">自定义副标题</text>'));
+});
+
+test('focus-window.vbs and focus-window.ps1 exist and have valid syntax', () => {
+  const vbsPath = path.resolve('scripts/focus-window.vbs');
+  const ps1Path = path.resolve('scripts/focus-window.ps1');
+
+  assert.ok(fs.existsSync(vbsPath), 'focus-window.vbs should exist');
+  assert.ok(fs.existsSync(ps1Path), 'focus-window.ps1 should exist');
+
+  const vbsContent = fs.readFileSync(vbsPath, 'utf8');
+  assert.ok(vbsContent.includes('WScript.Arguments'));
+  assert.ok(vbsContent.includes('CLAUDE_NOTIFY_FOCUS_URI'));
+  assert.ok(vbsContent.includes('focus-window.ps1'));
+  assert.ok(vbsContent.includes('-WindowStyle Hidden'));
+
+  const ps1Content = fs.readFileSync(ps1Path, 'utf8');
+  assert.ok(ps1Content.includes('CLAUDE_NOTIFY_FOCUS_URI'));
+  assert.ok(ps1Content.includes('FocusWindow'));
+  assert.ok(ps1Content.includes('TryFocusByHwnd'));
+  assert.ok(ps1Content.includes("Start-Process 'claude://'"));
+  assert.ok(!ps1Content.includes('claude.ai/code/'));
+
+  if (os.platform() === 'win32') {
+    const checkCmd = `$errors = $null; [System.Management.Automation.Language.Parser]::ParseFile('${ps1Path.replace(/'/g, "''")}', [ref]$null, [ref]$errors) | Out-Null; if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', checkCmd], { stdio: 'pipe' });
+  }
 });
 
 test('hook.js notification helpers extract session title, summaries, permissions, and questions', async () => {
@@ -311,5 +386,217 @@ test('hook.js notification helpers extract session title, summaries, permissions
     );
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('app icons (icon.ico and icon-192.png) exist, are non-empty, and have valid headers', () => {
+  const icoPath = path.resolve('public/icon.ico');
+  const pngPath = path.resolve('public/icon-192.png');
+
+  assert.ok(fs.existsSync(icoPath), 'public/icon.ico should exist');
+  assert.ok(fs.existsSync(pngPath), 'public/icon-192.png should exist');
+
+  const icoBuf = fs.readFileSync(icoPath);
+  assert.ok(icoBuf.length > 100, 'icon.ico should be non-empty');
+  assert.strictEqual(icoBuf[0], 0x00);
+  assert.strictEqual(icoBuf[1], 0x00);
+  assert.strictEqual(icoBuf[2], 0x01);
+  assert.strictEqual(icoBuf[3], 0x00);
+  const frameCount = icoBuf.readUInt16LE(4);
+  assert.strictEqual(frameCount, 7, 'icon.ico should contain 7 resolution frames');
+
+  const pngBuf = fs.readFileSync(pngPath);
+  assert.ok(pngBuf.length > 100, 'icon-192.png should be non-empty');
+  assert.strictEqual(pngBuf[0], 0x89);
+  assert.strictEqual(pngBuf[1], 0x50);
+  assert.strictEqual(pngBuf[2], 0x4e);
+  assert.strictEqual(pngBuf[3], 0x47);
+
+  if (os.platform() === 'win32') {
+    const checkCmd = `Add-Type -AssemblyName System.Drawing; $ico = [System.Drawing.Icon]::new('${icoPath.replace(/'/g, "''")}'); $ico.Dispose()`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', checkCmd], { stdio: 'pipe' });
+  }
+});
+
+test('tray.ps1 uses ContextMenuStrip, high DPI, ClaudeNotifyMenuRenderer, tray-exit.signal, add_MouseClick, and compiles inline C#', () => {
+  const trayPath = path.resolve('src/tray.ps1');
+  assert.ok(fs.existsSync(trayPath), 'src/tray.ps1 should exist');
+
+  const content = fs.readFileSync(trayPath, 'utf8');
+  assert.ok(content.includes('ContextMenuStrip'), 'tray.ps1 should use ContextMenuStrip');
+  assert.ok(!content.includes('New-Object System.Windows.Forms.ContextMenu\r\n') && !content.includes('New-Object System.Windows.Forms.ContextMenu\n'), 'tray.ps1 should not use legacy ContextMenu');
+  assert.ok(content.includes('SetProcessDpiAwarenessContext'), 'tray.ps1 should call SetProcessDpiAwarenessContext');
+  assert.ok(content.includes('ClaudeNotifyMenuRenderer'), 'tray.ps1 should define ClaudeNotifyMenuRenderer');
+  assert.ok(content.includes('tray-exit.signal'), 'tray.ps1 should support tray-exit.signal');
+  assert.ok(content.includes('add_MouseClick'), 'tray.ps1 should bind MouseClick for NotifyIcon');
+  assert.ok(!content.includes('$notifyIcon.add_Click('), 'tray.ps1 should not bind NotifyIcon.Click');
+  assert.ok(content.includes('public\\icon.ico'), 'tray.ps1 should load public\\icon.ico');
+  assert.ok(content.includes('return $true') && content.includes('return $false'), 'Start-DaemonProcess should return boolean');
+
+  if (os.platform() === 'win32') {
+    const checkCmd = `$errors = $null; [System.Management.Automation.Language.Parser]::ParseFile('${trayPath.replace(/'/g, "''")}', [ref]$null, [ref]$errors) | Out-Null; if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', checkCmd], { stdio: 'pipe' });
+
+    // Compile inline C# definition from tray.ps1 to verify zero C# errors
+    const match = content.match(/Add-Type\s+-TypeDefinition\s+@"([\s\S]*?)"@\s+-ReferencedAssemblies/);
+    assert.ok(match && match[1], 'tray.ps1 should contain inline C# Add-Type block');
+    const tmpCsPs1 = path.join(os.tmpdir(), `claude-tray-cs-check-${Date.now()}.ps1`);
+    fs.writeFileSync(
+      tmpCsPs1,
+      `Add-Type -AssemblyName System.Windows.Forms\nAdd-Type -AssemblyName System.Drawing\nAdd-Type -TypeDefinition @"\n${match[1]}\n"@ -ReferencedAssemblies System.Windows.Forms, System.Drawing\n$c = [System.Drawing.Color]::Black\n$r = New-Object ClaudeNotifyMenuRenderer($c,$c,$c,$c,$c,$c,$c,$c)\n`,
+      'utf8'
+    );
+    try {
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-File', tmpCsPs1], { stdio: 'pipe' });
+    } finally {
+      fs.rmSync(tmpCsPs1, { force: true });
+    }
+  }
+});
+
+test('config.js defaults keepTrayOnClose to true and persists false', () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-cfg-test-'));
+  const configPath = path.join(tmpDir, 'config.json');
+  const origCfg = process.env.CLAUDE_NOTIFY_CONFIG;
+  const origDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
+  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
+
+  try {
+    const def = loadConfig();
+    assert.strictEqual(def.keepTrayOnClose, true);
+
+    const saved = saveConfig({ keepTrayOnClose: false });
+    assert.strictEqual(saved.keepTrayOnClose, false);
+
+    const reloaded = loadConfig();
+    assert.strictEqual(reloaded.keepTrayOnClose, false);
+  } finally {
+    if (origCfg) process.env.CLAUDE_NOTIFY_CONFIG = origCfg;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG;
+    if (origDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = origDir;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('Desktop UI /local/api/config and /local/api/window-closed handle keepTrayOnClose and refresh debounce', async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'claude-ui-close-test-'));
+  const configPath = path.join(tmpDir, 'config.json');
+  fs.writeFileSync(configPath, JSON.stringify({
+    serverUrl: 'http://localhost:9999',
+    token: 'secret-token',
+    deviceId: 'test-dev',
+    deviceName: 'TestPC',
+    timeoutSec: 300,
+    desktopNotify: true,
+    keepTrayOnClose: true
+  }, null, 2), 'utf8');
+
+  const origCfg = process.env.CLAUDE_NOTIFY_CONFIG;
+  const origDir = process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+  const origPort = process.env.CLAUDE_NOTIFY_UI_PORT;
+  const origDebounce = process.env.CLAUDE_NOTIFY_CLOSE_DEBOUNCE_MS;
+
+  process.env.CLAUDE_NOTIFY_CONFIG = configPath;
+  process.env.CLAUDE_NOTIFY_CONFIG_DIR = tmpDir;
+  process.env.CLAUDE_NOTIFY_UI_PORT = '0';
+  process.env.CLAUDE_NOTIFY_CLOSE_DEBOUNCE_MS = '80';
+
+  let shutdownCount = 0;
+  const { startDesktopUiServer } = await import('../src/desktop-ui.js');
+  const server = startDesktopUiServer({
+    getWsConnected: () => true,
+    reconnectWs: () => {},
+    onRequestShutdown: () => { shutdownCount += 1; }
+  });
+
+  const postJson = (port, urlPath, bodyObj) => new Promise((resolve, reject) => {
+    const payload = JSON.stringify(bodyObj);
+    const req = http.request({
+      hostname: '127.0.0.1',
+      port,
+      path: urlPath,
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Content-Length': Buffer.byteLength(payload)
+      }
+    }, (res) => {
+      let data = '';
+      res.on('data', c => data += c);
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+    });
+    req.on('error', reject);
+    req.write(payload);
+    req.end();
+  });
+
+  const getJson = (port, urlPath) => new Promise((resolve, reject) => {
+    http.get(`http://127.0.0.1:${port}${urlPath}`, (res) => {
+      let data = '';
+      res.on('data', c => data += c);
+      res.on('end', () => resolve({ status: res.statusCode, body: JSON.parse(data) }));
+    }).on('error', reject);
+  });
+
+  try {
+    if (!server.listening) {
+      await new Promise((resolve) => server.once('listening', resolve));
+    }
+    const testPort = server.address().port;
+
+    // 1. keepTrayOnClose: true -> action: 'keep', no shutdown
+    const keepRes = await postJson(testPort, '/local/api/window-closed', { reason: 'window-closed' });
+    assert.strictEqual(keepRes.status, 200);
+    assert.strictEqual(keepRes.body.action, 'keep');
+    await new Promise(r => setTimeout(r, 140));
+    assert.strictEqual(shutdownCount, 0);
+
+    // 2. Save keepTrayOnClose: false via /local/api/config
+    const cfgRes = await postJson(testPort, '/local/api/config', { keepTrayOnClose: false });
+    assert.strictEqual(cfgRes.status, 200);
+    assert.strictEqual(cfgRes.body.config.keepTrayOnClose, false);
+
+    // 3. keepTrayOnClose: false + immediate page refresh (/local/api/state) -> no shutdown
+    const refreshCloseRes = await postJson(testPort, '/local/api/window-closed', { reason: 'window-closed' });
+    assert.strictEqual(refreshCloseRes.status, 200);
+    assert.strictEqual(refreshCloseRes.body.action, 'shutdown-scheduled');
+    await getJson(testPort, '/local/api/state');
+    await new Promise(r => setTimeout(r, 150));
+    assert.strictEqual(shutdownCount, 0);
+
+    // 4. keepTrayOnClose: false + no subsequent activity -> triggers onRequestShutdown
+    const realCloseRes = await postJson(testPort, '/local/api/window-closed', { reason: 'window-closed' });
+    assert.strictEqual(realCloseRes.status, 200);
+    assert.strictEqual(realCloseRes.body.action, 'shutdown-scheduled');
+    await new Promise(r => setTimeout(r, 150));
+    assert.strictEqual(shutdownCount, 1);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+    if (origCfg) process.env.CLAUDE_NOTIFY_CONFIG = origCfg;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG;
+    if (origDir) process.env.CLAUDE_NOTIFY_CONFIG_DIR = origDir;
+    else delete process.env.CLAUDE_NOTIFY_CONFIG_DIR;
+    if (origPort) process.env.CLAUDE_NOTIFY_UI_PORT = origPort;
+    else delete process.env.CLAUDE_NOTIFY_UI_PORT;
+    if (origDebounce) process.env.CLAUDE_NOTIFY_CLOSE_DEBOUNCE_MS = origDebounce;
+    else delete process.env.CLAUDE_NOTIFY_CLOSE_DEBOUNCE_MS;
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test('install-tray-shortcut.ps1 sets IconLocation for shortcuts and has valid PowerShell syntax', () => {
+  const scriptPath = path.resolve('scripts/install-tray-shortcut.ps1');
+  assert.ok(fs.existsSync(scriptPath), 'scripts/install-tray-shortcut.ps1 should exist');
+
+  const content = fs.readFileSync(scriptPath, 'utf8');
+  assert.ok(content.includes('public\\icon.ico'), 'install-tray-shortcut.ps1 should reference public\\icon.ico');
+  assert.ok(content.includes('$shortcut.IconLocation'), 'install-tray-shortcut.ps1 should set $shortcut.IconLocation');
+  assert.ok(content.includes('$startupShortcut.IconLocation'), 'install-tray-shortcut.ps1 should set $startupShortcut.IconLocation');
+
+  if (os.platform() === 'win32') {
+    const checkCmd = `$errors = $null; [System.Management.Automation.Language.Parser]::ParseFile('${scriptPath.replace(/'/g, "''")}', [ref]$null, [ref]$errors) | Out-Null; if ($errors.Count -gt 0) { $errors | ForEach-Object { Write-Error $_.Message }; exit 1 }`;
+    execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', checkCmd], { stdio: 'pipe' });
   }
 });

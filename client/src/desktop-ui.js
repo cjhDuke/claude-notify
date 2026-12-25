@@ -10,8 +10,18 @@ import { apiCall } from './api.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs }) {
+export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs, onRequestShutdown }) {
   const port = process.env.CLAUDE_NOTIFY_UI_PORT ? parseInt(process.env.CLAUDE_NOTIFY_UI_PORT, 10) : 3459;
+  let lastPageActivityAt = 0;
+  let pendingShutdownTimer = null;
+
+  function markPageActivity() {
+    lastPageActivityAt = Date.now();
+    if (pendingShutdownTimer) {
+      clearTimeout(pendingShutdownTimer);
+      pendingShutdownTimer = null;
+    }
+  }
 
   const server = http.createServer(async (req, res) => {
     // Parse URL
@@ -32,6 +42,7 @@ export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs }) {
     try {
       // API Endpoints
       if (pathname === '/local/api/state' && req.method === 'GET') {
+        markPageActivity();
         const config = loadConfig();
         const hooksInstalled = checkHooksInstalled();
         const cfgDir = getConfigDir();
@@ -65,20 +76,68 @@ export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs }) {
         let body = '';
         for await (const chunk of req) body += chunk;
         const data = JSON.parse(body || '{}');
-        const updated = saveConfig({
-          serverUrl: data.serverUrl,
-          deviceName: data.deviceName,
-          proxyUrl: data.proxyUrl,
-          claudeBin: data.claudeBin,
-          timeoutSec: data.timeoutSec ? parseInt(data.timeoutSec, 10) : 300,
-          desktopNotify: Boolean(data.desktopNotify)
-        });
+        const currentCfg = loadConfig();
+        const patch = {
+          serverUrl: data.serverUrl !== undefined ? data.serverUrl : currentCfg.serverUrl,
+          deviceName: data.deviceName !== undefined ? data.deviceName : currentCfg.deviceName,
+          proxyUrl: data.proxyUrl !== undefined ? data.proxyUrl : currentCfg.proxyUrl,
+          claudeBin: data.claudeBin !== undefined ? data.claudeBin : currentCfg.claudeBin,
+          timeoutSec: data.timeoutSec !== undefined ? (parseInt(data.timeoutSec, 10) || 300) : currentCfg.timeoutSec,
+          desktopNotify: data.desktopNotify !== undefined ? Boolean(data.desktopNotify) : currentCfg.desktopNotify
+        };
+        if (data.keepTrayOnClose !== undefined) {
+          patch.keepTrayOnClose = Boolean(data.keepTrayOnClose);
+        }
+        const updated = saveConfig(patch);
         if (typeof reconnectWs === 'function') {
           reconnectWs();
         }
         const { token, ...safeConfig } = updated;
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true, config: { ...safeConfig, hasToken: Boolean(token) } }));
+        return;
+      }
+
+      if (pathname === '/local/api/window-closed' && req.method === 'POST') {
+        for await (const chunk of req) { /* drain body */ }
+        const config = loadConfig();
+        const keepTray = config.keepTrayOnClose !== false;
+        if (keepTray) {
+          res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: true, action: 'keep' }));
+          return;
+        }
+
+        const closedAt = Date.now();
+        if (pendingShutdownTimer) {
+          clearTimeout(pendingShutdownTimer);
+        }
+        const envDebounce = parseInt(process.env.CLAUDE_NOTIFY_CLOSE_DEBOUNCE_MS, 10);
+        const debounceMs = Number.isFinite(envDebounce) && envDebounce >= 0 ? envDebounce : 1500;
+
+        pendingShutdownTimer = setTimeout(() => {
+          pendingShutdownTimer = null;
+          if (lastPageActivityAt > closedAt) {
+            return;
+          }
+          if (typeof onRequestShutdown === 'function') {
+            onRequestShutdown();
+            return;
+          }
+          try {
+            const cfgDir = getConfigDir();
+            if (!fs.existsSync(cfgDir)) {
+              fs.mkdirSync(cfgDir, { recursive: true });
+            }
+            fs.writeFileSync(path.join(cfgDir, 'tray-exit.signal'), String(Date.now()), 'utf8');
+          } catch (e) {}
+          setTimeout(() => {
+            process.exit(0);
+          }, 300);
+        }, debounceMs);
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, action: 'shutdown-scheduled' }));
         return;
       }
 
@@ -258,6 +317,9 @@ export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs }) {
       }
 
       if (fs.existsSync(filePath)) {
+        if ((pathname === '/' || pathname === '/index.html') && req.method === 'GET') {
+          markPageActivity();
+        }
         const ext = path.extname(filePath).toLowerCase();
         const mimeTypes = {
           '.html': 'text/html; charset=utf-8',
@@ -265,6 +327,7 @@ export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs }) {
           '.js': 'application/javascript; charset=utf-8',
           '.json': 'application/json; charset=utf-8',
           '.png': 'image/png',
+          '.ico': 'image/x-icon',
           '.svg': 'image/svg+xml'
         };
         const contentType = mimeTypes[ext] || 'application/octet-stream';
@@ -280,6 +343,13 @@ export function startDesktopUiServer({ getWsConnected, reconnectWs, getLogs }) {
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ error: err.message }));
+    }
+  });
+
+  server.on('close', () => {
+    if (pendingShutdownTimer) {
+      clearTimeout(pendingShutdownTimer);
+      pendingShutdownTimer = null;
     }
   });
 

@@ -4,6 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Claude Notify Desktop</title>
+  <link rel="icon" type="image/png" href="icon-192.png">
+  <link rel="shortcut icon" href="icon.ico">
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -145,6 +147,11 @@
                 <input type="checkbox" id="cfgDesktopNotify"> 开启本机桌面弹窗通知
               </label>
             </div>
+            <div class="form-group checkbox-group">
+              <label>
+                <input type="checkbox" id="cfgKeepTrayOnClose" checked> 关闭窗口时保留右下角托盘后台运行
+              </label>
+            </div>
             <button type="submit" class="btn btn-primary">保存并重新连接</button>
           </form>
         </div>
@@ -179,7 +186,7 @@
 
     <!-- Bottom Footer Notice -->
     <footer class="footer-notice">
-      <span class="notice-text">关闭此窗口后，Claude Notify 将继续在右下角系统托盘后台运行。</span>
+      <span class="notice-text" id="footerNoticeText">关闭此窗口后，Claude Notify 将继续在右下角系统托盘后台运行。</span>
     </footer>
   </div>
 

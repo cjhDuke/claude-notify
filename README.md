@@ -28,8 +28,8 @@
   - **远程续聊**：直接在手机端打字发送新指令，本地守护进程自动在对应项目目录执行 `claude --resume <session_id> -p "<指令>"` 接续任务。
 - **实时对话同步 & 优雅排版**：自动增量解析 Claude Code 会话记录（Transcript），同步真实会话标题，支持 Markdown 列表、行内代码与暗色 fenced 代码块高亮渲染。
 - **Windows 原生 Toast 与独立桌面控制台**：
-  - 任务完成或等待审批时弹出 Windows 原生通知，展示经过清洗的可读摘要，**点击通知直接通过 `claude://` 协议唤起 Claude Desktop 对应对话**。
-  - 配备独立桌面设置 GUI 与系统托盘后台常驻，支持开机静默启动、本地 HTTP 代理配置、Hooks 一键修复与实时运行日志查看。
+  - 任务完成或等待审批时弹出 Windows 原生通知，展示经过清洗的可读摘要，**点击通知通过 `claude-notify://focus` 本地协议精准切回原对话窗口（Claude Desktop / 终端 / IDE），不再误新开 Claude Desktop 窗口**。
+  - 配备独立桌面设置 GUI 与系统托盘后台常驻，采用全新圆角渐变多分辨率应用图标（桌面快捷方式与托盘统一）与高 DPI Win11 风格自适应深浅色右键菜单；支持左键单击托盘秒开控制面板、开机静默自启、自定义「关闭窗口时是否保留托盘后台运行」、本地 HTTP 代理配置、Hooks 一键修复与实时运行日志查看。
 - **6 位一次性双向配对**：任意电脑与手机均可通过 6 位临时配对码（5 分钟有效）或 `MASTER_KEY` 在 10 秒内完成绑定与设备管理。
 - **暖系编排美学 + 液态玻璃交互**：采用暖米纸（`#FAF9F5`）基底与暖珊瑚（`#CC785C`）点缀，结合 `0kzh/glisse` 无色高透明液态玻璃组件与果冻回弹微动效。
 
@@ -176,11 +176,12 @@ powershell -ExecutionPolicy Bypass -File client/scripts/install-tray-shortcut.ps
 ```
 
 该脚本会在：
-- **桌面**创建 `Claude Notify.lnk`（双击即可唤起独立的桌面端 GUI 控制面板）；
+- **桌面**创建带高清应用图标的 `Claude Notify.lnk`（双击即可唤起独立的桌面端 GUI 控制面板）；
 - **Windows 启动目录（Startup）** 创建静默后台托盘快捷方式，开机自动启动守护进程并在右下角系统托盘常驻。
 
 4. **桌面 GUI 面板与常用 CLI 命令**：
-   - 在托盘图标左键点击或右键选择 **「打开控制面板」**，可查看 WebSocket 连接状态、生成/输入 6 位配对码、发送双端测试推送、管理本地代理 / 超时时间 / 弹窗开关以及实时查看 `daemon.log`。
+   - 在右下角系统托盘图标**左键单击**即可秒开控制面板，**右键**弹出高 DPI 清晰 Win11 风格菜单（自动跟随系统深/浅色主题）。
+   - 控制面板支持查看 WebSocket 连接状态、生成/输入 6 位配对码、发送双端测试推送、配置本地代理 / 超时时间 / 桌面弹窗开关 / **关闭窗口时是否保留托盘后台运行**，以及实时查看 `daemon.log`。
    - 命令行常用指令：
      ```powershell
      node client/src/cli.js status           # 查看连接状态、Token 与 Hooks 状态
@@ -198,7 +199,7 @@ powershell -ExecutionPolicy Bypass -File client/scripts/install-tray-shortcut.ps
 - **远程权限审批**：当 Claude Code 需要执行 `Bash` 命令或敏感操作时，手机锁屏和电脑桌面会同时收到提醒。点开推送进入 **「审批」** 页，可选择 **「允许」**、**「拒绝」**（可在上方输入框填写拒绝原因或修正指令）或 **「回电脑」**（放行由本地终端处理）。
 - **远程回答多选题**：当 Claude 调用 `AskUserQuestion` 时，手机端会自动展示题目与选项卡片，点选对应选项（如有需要可填补充说明）并点击 **「提交选择」**，结果会即时传回电脑端 Claude 继续工作。
 - **手机端直接发新指令**：切到 **「对话」** Tab 点开任意会话，在底部输入框输入指令并发送，电脑端的 `daemon.js` 会自动调用 `claude --resume <sessionId> -p "<指令>"` 在原项目目录继续执行，并将新回复实时同步回手机端。
-- **点击电脑弹窗直达 Claude Desktop**：收到 Windows 右下角 Toast 通知时，直接点击通知卡片即可通过 `claude://claude.ai/code/<sessionId>` 唤起 Claude Desktop 对应会话窗口。
+- **点击电脑弹窗回到原对话窗口**：收到 Windows 右下角 Toast 通知时，直接点击通知卡片即可通过 `claude-notify://focus` 本地协议将焦点精准切回触发通知的原窗口（原 Claude Desktop 窗口，或 VS Code / Cursor / Windows Terminal 等），不会重复新开 Claude Desktop 窗口。
 
 ---
 
@@ -226,15 +227,18 @@ claude-notify/
 │   │   ├── hook.js                 # Claude Code Hooks 处理器
 │   │   ├── daemon.js               # 后台同步 Transcript & 执行远程续聊守护进程
 │   │   ├── desktop-ui.js           # 本地桌面设置 GUI 后端服务 (127.0.0.1:3459)
-│   │   ├── desktop-notify.js       # Windows Toast / macOS / Linux 原生桌面通知
-│   │   ├── tray.ps1                # Windows 系统托盘常驻与守护进程看门狗
+│   │   ├── desktop-notify.js       # Windows Toast（含来源窗口捕获与本地聚焦协议）/ macOS / Linux 桌面通知
+│   │   ├── tray.ps1                # Windows 系统托盘（高 DPI Win11 风格菜单、左键秒开、优雅退出信号）
 │   │   ├── api.js                  # HTTP / WebSocket 代理适配客户端
 │   │   ├── config.js               # 本地 ~/.claude-notify 配置与会话状态管理
 │   │   └── transcript.js           # Claude Code 会话记录增量解析与标题提取
-│   ├── public/                     # 桌面端 GUI 静态页面 (index.html / app.js / styles.css)
+│   ├── public/                     # 桌面端 GUI 静态页面 (index.html / app.js / styles.css / icon.ico / icon-192.png)
 │   └── scripts/
-│       ├── install-tray-shortcut.ps1  # 一键创建桌面与开机自启快捷方式
-│       └── launch-desktop.vbs      # 无黑框静默拉起托盘与控制面板
+│       ├── install-tray-shortcut.ps1  # 一键创建带新图标的桌面与开机自启快捷方式
+│       ├── launch-desktop.vbs      # 无黑框静默拉起托盘与控制面板
+│       ├── focus-window.vbs        # 无黑框接收 claude-notify://focus 协议并转交聚焦脚本
+│       ├── focus-window.ps1        # Win32 窗口精准查找与前置聚焦脚本
+│       └── generate-icon.ps1       # 生成多分辨率 icon.ico 与 icon-192.png 图标
 ├── deploy/                         # VPS 生产环境部署脚本与 systemd / Nginx 配置
 │   ├── setup-server.sh
 │   ├── nginx-claudenotify.conf
@@ -258,12 +262,20 @@ claude-notify/
 <details>
 <summary>2. 手机端发送消息续聊后，电脑上的 Claude Desktop 窗口没有立刻刷新显示怎么办？</summary>
 
-`daemon.js` 在收到手机指令后，会在后台以无头方式调用 `claude --resume <session_id> -p "<指令>"` 将新对话写入本地会话文件（`.jsonl`），并同步回手机端。部分情况下 Claude Desktop 客户端不会实时热重载外部进程追加的记录，你只需在桌面端点击切换一下左侧会话或重新进入该对话即可看到最新上下文（或者直接点击 Windows Toast 通知重新唤起该会话）。
+`daemon.js` 在收到手机指令后，会在后台以无头方式调用 `claude --resume <session_id> -p "<指令>"` 将新对话写入本地会话文件（`.jsonl`），并同步回手机端。部分情况下 Claude Desktop 客户端不会实时热重载外部进程追加的记录，你只需在桌面端点击切换一下左侧会话或重新进入该对话即可看到最新上下文（也可以直接点击 Windows Toast 通知切回原窗口查看）。
 
 </details>
 
 <details>
-<summary>3. 电脑端需要通过本地代理才能连上 VPS，如何配置？</summary>
+<summary>3. 不手动启动托盘程序会弹通知吗？关闭控制面板窗口后能否一并退出托盘？</summary>
+
+- **桌面弹窗与手机推送**：由 Claude Code Hooks 直接触发 `hook.js`，即便没有启动托盘程序也会正常弹出通知；运行过 `install-tray-shortcut.ps1` 后，托盘与后台 `daemon` 也会随 Windows 开机自动静默启动，无需手动开启。
+- **关闭窗口行为**：在控制面板的 **「参数设置」** 中可自由勾选或取消 **「关闭窗口时保留右下角托盘后台运行」**（默认开启；取消勾选并保存后，关闭前端控制面板窗口会自动优雅退出托盘图标与后台服务）。
+
+</details>
+
+<details>
+<summary>4. 电脑端需要通过本地代理才能连上 VPS，如何配置？</summary>
 
 有两种方式：
 - 在桌面端 GUI 的 **「参数设置」→「本地 HTTP 代理」** 中填入代理地址（如 `http://127.0.0.1:10808`）并点击「保存并重新连接」；
@@ -273,7 +285,7 @@ claude-notify/
 </details>
 
 <details>
-<summary>4. 安装 Hooks 会不会覆盖我原本在 ~/.claude/settings.json 里配的其他 Hooks？</summary>
+<summary>5. 安装 Hooks 会不会覆盖我原本在 ~/.claude/settings.json 里配的其他 Hooks？</summary>
 
 **不会。** `installHooks` 与 `uninstallHooks` 均按条目特征精确识别并幂等增删仅属于 `claude-notify`（`hook.js`）的条目，不会修改或删除你原本配置的任何其他 Hooks 或设置项。
 
