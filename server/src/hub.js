@@ -42,6 +42,7 @@ export function setupWebSocket(server, db, dataDir = './data') {
 
     const clientMeta = { deviceId, deviceName, role, ws };
     clients.set(ws, clientMeta);
+    broadcast('devices_updated', { deviceId, online: true });
 
     // Update device last seen
     try {
@@ -85,6 +86,7 @@ export function setupWebSocket(server, db, dataDir = './data') {
 
     ws.on('close', () => {
       clients.delete(ws);
+      broadcast('devices_updated', { deviceId, online: false });
     });
   });
 

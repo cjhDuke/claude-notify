@@ -282,6 +282,19 @@ export async function cliMain() {
       } catch (e) {}
     }
     console.log(`Hooks installed: ${hooksInstalled ? 'Yes' : 'No'}`);
+  } else if (cmd === 'pair-code') {
+    const config = loadConfig();
+    if (!config.serverUrl || !config.token) {
+      console.error('Not configured. Run claude-notify setup first.');
+      process.exit(1);
+    }
+    try {
+      const res = await apiCall(config.serverUrl, '/api/auth/pair-code', 'POST', config.token, {}, 15000);
+      console.log(res.code);
+    } catch (e) {
+      console.error('Failed to generate pairing code:', e.message);
+      process.exit(1);
+    }
   } else if (cmd === 'test-notify') {
     showDesktopNotification('Claude Notify 测试', '这是一条本地桌面通知测试');
     const config = loadConfig();

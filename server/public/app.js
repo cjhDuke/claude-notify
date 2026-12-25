@@ -23,6 +23,9 @@ const deviceNameInput = document.getElementById('device-name-input');
 const loginError = document.getElementById('login-error');
 
 const connectionStatus = document.getElementById('connection-status');
+const inboxBadge = document.getElementById('inbox-badge');
+const refreshInboxBtn = document.getElementById('refresh-inbox-btn');
+const refreshSessionsBtn = document.getElementById('refresh-sessions-btn');
 const inboxContainer = document.getElementById('inbox-container');
 const sessionsContainer = document.getElementById('sessions-container');
 const sessionChatContainer = document.getElementById('session-chat-container');
@@ -41,29 +44,15 @@ const devicesContainer = document.getElementById('devices-container');
 const logoutBtn = document.getElementById('logout-btn');
 
 // Init
-function init() {
-  if (token) {
-    showApp();
-  } else {
-    showAuth();
-  }
-
-  // Check URL params for deep linking
-  const urlParams = new URLSearchParams(window.location.search);
-  const actionParam = urlParams.get('action');
-  const sessionParam = urlParams.get('session');
-
-  if (actionParam && token) {
-    switchTab('inbox');
-    // wait for load then open action modal
-    setTimeout(() => openActionModal(actionParam), 500);
-  } else if (sessionParam && token) {
-    switchTab('sessions');
-    setTimeout(() => openSessionDetail(sessionParam), 500);
-  }
-
-  // Service Worker message listener
+async function init() {
+  // Register Service Worker immediately for iOS PWA Web Push
   if ('serviceWorker' in navigator) {
+    try {
+      await navigator.serviceWorker.register('/sw.js', { scope: '/' });
+    } catch (e) {
+      console.warn('SW register failed:', e);
+    }
+
     navigator.serviceWorker.addEventListener('message', (event) => {
       const data = event.data;
       if (data && data.type === 'NAVIGATE') {
@@ -77,6 +66,52 @@ function init() {
       }
     });
   }
+
+  refreshInboxBtn?.addEventListener('click', () => loadActions());
+  refreshSessionsBtn?.addEventListener('click', () => loadSessions());
+
+  // Strictly verify saved token with server before showing main app
+  if (token) {
+    try {
+      const verifyRes = await fetch('/api/devices', {
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (verifyRes.ok) {
+        showApp();
+      } else {
+        clearAuthAndShowLogin();
+      }
+    } catch {
+      showApp();
+    }
+  } else {
+    showAuth();
+  }
+
+  // Check URL params for deep linking
+  const urlParams = new URLSearchParams(window.location.search);
+  const actionParam = urlParams.get('action');
+  const sessionParam = urlParams.get('session');
+
+  if (actionParam && token) {
+    switchTab('inbox');
+    setTimeout(() => openActionModal(actionParam), 500);
+  } else if (sessionParam && token) {
+    switchTab('sessions');
+    setTimeout(() => openSessionDetail(sessionParam), 500);
+  }
+}
+
+function clearAuthAndShowLogin() {
+  localStorage.removeItem('claude_notify_token');
+  localStorage.removeItem('claude_notify_device_id');
+  token = '';
+  deviceId = '';
+  if (ws) {
+    try { ws.close(); } catch {}
+    ws = null;
+  }
+  showAuth();
 }
 
 function showAuth() {
@@ -154,13 +189,16 @@ function connectWebSocket() {
 
   ws.onopen = () => {
     connectionStatus.className = 'badge-online';
-    connectionStatus.textContent = 'Connected';
+    connectionStatus.textContent = '已连接';
+    loadDevices();
   };
 
   ws.onclose = () => {
     connectionStatus.className = 'badge-offline';
-    connectionStatus.textContent = 'Disconnected';
-    setTimeout(connectWebSocket, 3000);
+    connectionStatus.textContent = '重连中...';
+    if (token) {
+      setTimeout(connectWebSocket, 3000);
+    }
   };
 
   ws.onerror = () => {
@@ -172,6 +210,8 @@ function connectWebSocket() {
       const msg = JSON.parse(event.data);
       if (msg.type === 'action_created' || msg.type === 'action_resolved') {
         loadActions();
+      } else if (msg.type === 'devices_updated') {
+        loadDevices();
       } else if (msg.type === 'session_updated' || msg.type === 'notification') {
         loadSessions();
         if (activeSessionId && msg.data && msg.data.id === activeSessionId) {
@@ -206,7 +246,6 @@ window.switchTab = function(tabName) {
 
 backToSessionsBtn.addEventListener('click', () => {
   sessionDetailView.style.display = 'none';
-  sessionsView.style.display = 'flex';
   activeSessionId = null;
 });
 
@@ -254,6 +293,8 @@ async function loadDevices() {
     const data = await res.json();
     devicesList = data.devices || [];
     renderDevices();
+    renderInbox();
+    renderSessions();
   } catch {}
 }
 
@@ -262,9 +303,41 @@ function renderInbox() {
   const pending = actionsList.filter(a => a.status === 'pending');
   const resolved = actionsList.filter(a => a.status !== 'pending');
 
+  if (inboxBadge) {
+    if (pending.length > 0) {
+      inboxBadge.textContent = String(pending.length);
+      inboxBadge.style.display = 'flex';
+    } else {
+      inboxBadge.style.display = 'none';
+    }
+  }
+
+  const desktopDevices = devicesList.filter(d => d.role === 'desktop');
+  if (desktopDevices.length === 0) {
+    inboxContainer.innerHTML = `
+      <div class="card" style="text-align:center; padding:26px 18px;">
+        <div style="font-size:2rem; margin-bottom:10px;">💻</div>
+        <div class="card-title" style="margin-bottom:8px;">尚未配对电脑设备</div>
+        <p class="card-subtitle" style="margin-bottom:16px;">需先将电脑端 Claude Notify 与本账号配对，才能接收审批与提醒。</p>
+        <button class="btn btn-primary btn-full" type="button" onclick="switchTab('settings')">去设置页生成配对码</button>
+      </div>
+    `;
+    return;
+  }
+
+  const onlineDesktops = desktopDevices.filter(d => d.online);
   let html = '';
+  if (onlineDesktops.length === 0) {
+    html += `
+      <div class="card" style="border-left:4px solid var(--warning); background:rgba(245,158,11,0.08);">
+        <div class="card-title" style="font-size:0.9rem; color:var(--warning); margin-bottom:4px;">已配对电脑当前离线</div>
+        <div class="card-subtitle" style="margin-bottom:0;">请确认电脑右下角托盘中的 Claude Notify 正在运行（双击桌面图标即可启动）。</div>
+      </div>
+    `;
+  }
+
   if (pending.length === 0 && resolved.length === 0) {
-    html = `<div style="text-align:center; color: var(--text-muted); margin-top: 40px;">暂无待处理审批或选择，一切就绪</div>`;
+    html += `<div class="empty-state">暂无待处理审批或选择，电脑已配对就绪</div>`;
   } else {
     if (pending.length > 0) {
       html += `<h3 style="font-size:0.9rem; color:var(--text-muted); margin-bottom:10px;">待处理 (${pending.length})</h3>`;
@@ -421,9 +494,22 @@ window.openActionModal = function(actionId) {
 
 // Render Sessions
 function renderSessions() {
+  const desktopDevices = devicesList.filter(d => d.role === 'desktop');
+  if (desktopDevices.length === 0) {
+    sessionsContainer.innerHTML = `
+      <div class="card" style="text-align:center; padding:26px 18px;">
+        <div style="font-size:2rem; margin-bottom:10px;">🔗</div>
+        <div class="card-title" style="margin-bottom:8px;">尚未配对电脑设备</div>
+        <p class="card-subtitle" style="margin-bottom:16px;">配对电脑设备后，Claude Code 的对话记录将自动同步到这里。</p>
+        <button class="btn btn-primary btn-full" type="button" onclick="switchTab('settings')">去设置页配对电脑</button>
+      </div>
+    `;
+    return;
+  }
+
   let html = '';
   if (sessionsList.length === 0) {
-    html = `<div style="text-align:center; color: var(--text-muted); margin-top: 40px;">No Claude sessions recorded yet. Run Claude Code to sync sessions.</div>`;
+    html = `<div class="empty-state">暂无同步的 Claude 会话。<br>在电脑上运行 Claude Code 后会自动出现在这里。</div>`;
   } else {
     for (const s of sessionsList) {
       const dateStr = new Date(s.updated_at).toLocaleString();
@@ -445,7 +531,6 @@ function renderSessions() {
 
 window.openSessionDetail = async function(sessionId) {
   activeSessionId = sessionId;
-  sessionsView.style.display = 'none';
   sessionDetailView.style.display = 'flex';
 
   try {
@@ -597,7 +682,7 @@ generatePairBtn.addEventListener('click', async () => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error);
-    pairCodeDisplay.innerHTML = `Pairing Code: <strong style="color:var(--accent); font-size:1.2rem;">${data.code}</strong> (Expires in 5 mins)`;
+    pairCodeDisplay.innerHTML = `配对码：<strong style="color:var(--accent); font-size:1.35rem; letter-spacing:2px;">${data.code}</strong>（5 分钟内有效）`;
   } catch (err) {
     alert(err.message);
   }
