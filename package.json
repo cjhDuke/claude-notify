@@ -1,0 +1,12 @@
+{
+  "name": "claude-notify",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Self-hosted Claude Code dual-end notification, interactive mobile approval, and live conversation sync via iOS PWA.",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server start",
+    "test:server": "npm --prefix server test",
+    "test:client": "npm --prefix client test"
+  }
+}
