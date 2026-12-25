@@ -226,7 +226,7 @@ app.get('/api/sessions/:sessionId/messages', requireAuth(db, dataDir), (req, res
   if (!session) {
     return res.status(404).json({ error: 'Session not found' });
   }
-  const messages = db.prepare('SELECT * FROM messages WHERE session_id = ? ORDER BY CAST(timestamp AS INTEGER) ASC, rowid ASC').all(sessionId);
+  const messages = db.prepare('SELECT * FROM messages WHERE session_id = ? ORDER BY rowid ASC').all(sessionId);
   res.json({ session, messages });
 });
 

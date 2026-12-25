@@ -559,7 +559,8 @@ window.openSessionDetail = async function(sessionId) {
       return 0;
     };
 
-    const sortedMessages = [...(data.messages || [])].sort((a, b) => parseTs(a.timestamp) - parseTs(b.timestamp));
+    // Preserve exact server insertion order (rowid ASC) to avoid PC vs VPS clock skew
+    const sortedMessages = data.messages || [];
 
     let chatHtml = '';
     const seenByRole = new Map();
